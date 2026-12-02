@@ -13,6 +13,8 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -29,7 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.8.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.9.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
@@ -1425,22 +1427,25 @@ public final class StructureMapScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
         if (this.seedBox != null && this.seedBox.isFocused()
-            && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+            && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
             applySeedInput();
             return true;
         }
-        return super.keyPressed(keyCode, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && this.filterPanelOpen && isInsideFilterPanel(mouseX, mouseY)) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+
+        if (event.button() == 0 && this.filterPanelOpen && isInsideFilterPanel(mouseX, mouseY)) {
             return handleFilterPanelClick(mouseX, mouseY);
         }
 
-        if (button == 0 && isInsideMap(mouseX, mouseY) && this.minecraft != null && this.minecraft.player != null) {
+        if (event.button() == 0 && isInsideMap(mouseX, mouseY) && this.minecraft != null && this.minecraft.player != null) {
             if (this.hasActiveSeed) {
                 double playerX = this.minecraft.player.getX();
                 double playerZ = this.minecraft.player.getZ();
@@ -1477,7 +1482,7 @@ public final class StructureMapScreen extends Screen {
             this.dragging = true;
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubleClick);
     }
 
     private boolean handleFilterPanelClick(double mouseX, double mouseY) {
@@ -1555,23 +1560,23 @@ public final class StructureMapScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (this.dragging && button == 0) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (this.dragging && event.button() == 0) {
             this.panX += dragX;
             this.panZ += dragY;
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         boolean wasDragging = this.dragging;
         this.dragging = false;
         if (wasDragging && this.hasActiveSeed) {
             ensureStructuresCoverViewport(false);
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     @Override

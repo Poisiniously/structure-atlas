@@ -201,7 +201,7 @@ public final class LootSyncManager {
 
     private static String extractSenderName(com.mojang.authlib.GameProfile profile, String rawText) {
         if (profile != null) {
-            String name = profile.getName();
+            String name = profile.name();
             if (name != null && !name.isBlank()) {
                 return name;
             }

@@ -20,7 +20,8 @@ import net.minecraft.sounds.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
 public final class StructureAtlasClient implements ClientModInitializer {
-    public static final String KEY_CATEGORY = "key.category.structureatlas.controls";
+    public static final KeyMapping.Category KEY_CATEGORY =
+        KeyMapping.Category.register(StructureAtlasMod.id("controls"));
 
     private static final long XAERO_SUPPRESS_WINDOW_NANOS = 650_000_000L;
 
@@ -73,7 +74,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
             long now = System.nanoTime();
             boolean withinGraceWindow = now < suppressXaeroUntilNanos;
             boolean shiftComboActive = StructureAtlasConfig.get().requireShiftModifier
-                && Screen.hasShiftDown()
+                && client.hasShiftDown()
                 && (isOpenKeyHeld(client) || openMapKey.isDown() || wasOpenKeyDownLastTick);
 
             if (withinGraceWindow || shiftComboActive) {
@@ -102,7 +103,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
             }
 
             boolean requireShift = StructureAtlasConfig.get().requireShiftModifier;
-            boolean shiftDown = Screen.hasShiftDown();
+            boolean shiftDown = client.hasShiftDown();
             boolean keyHeld = isOpenKeyHeld(client);
             boolean risingEdge = keyHeld && !wasOpenKeyDownLastTick;
             wasOpenKeyDownLastTick = keyHeld;
@@ -134,12 +135,12 @@ public final class StructureAtlasClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
             boolean requireShift = StructureAtlasConfig.get().requireShiftModifier;
-            if (System.nanoTime() < suppressXaeroUntilNanos || (requireShift && Screen.hasShiftDown())) {
+            if (System.nanoTime() < suppressXaeroUntilNanos || (requireShift && client.hasShiftDown())) {
                 suppressConflictingKeyMappings(client);
             }
         });
 
-        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 1.21.8)");
+        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 1.21.9)");
     }
 
     private static void openStructureMap(Minecraft client) {
@@ -217,7 +218,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
         try {
             InputConstants.Key boundKey = InputConstants.getKey(openMapKey.saveString());
             if (boundKey.getType() == InputConstants.Type.KEYSYM && boundKey.getValue() > 0) {
-                long handle = client.getWindow().getWindow();
+                long handle = client.getWindow().handle();
                 if (handle != 0L) {
                     return GLFW.glfwGetKey(handle, boundKey.getValue()) == GLFW.GLFW_PRESS;
                 }
