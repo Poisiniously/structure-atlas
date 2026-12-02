@@ -83,11 +83,11 @@ public final class StructureAtlasClient implements ClientModInitializer {
                 redirectingFromXaero = true;
                 try {
                     if (activeMapScreen != null) {
-                        client.gui.setScreen(activeMapScreen);
+                        client.setScreen(activeMapScreen);
                     } else if (client.player != null) {
                         openStructureMap(client);
                     } else {
-                        client.gui.setScreen(null);
+                        client.setScreen(null);
                     }
                 } finally {
                     redirectingFromXaero = false;
@@ -140,7 +140,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
             }
         });
 
-        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 26.2)");
+        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 26.1)");
     }
 
     private static void openStructureMap(Minecraft client) {
@@ -154,7 +154,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
         client.getSoundManager().play(
             SimpleSoundInstance.forUI(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.0f)
         );
-        client.gui.setScreen(new StructureMapScreen(worldKey, dimensionId));
+        client.setScreen(new StructureMapScreen(worldKey, dimensionId));
     }
 
     public static String resolveWorldKey(Minecraft client) {
