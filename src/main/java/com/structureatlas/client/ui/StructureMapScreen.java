@@ -29,7 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.4.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.5.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
@@ -1034,7 +1034,7 @@ public final class StructureMapScreen extends Screen {
 
         if (this.terrainTexture == null || this.terrainTexW != sCols || this.terrainTexH != sRows) {
             releaseTerrainTexture();
-            this.terrainTexture = new DynamicTexture(sCols, sRows, false);
+            this.terrainTexture = new DynamicTexture("structureatlas_terrain", sCols, sRows, false);
             this.terrainTexW = sCols;
             this.terrainTexH = sRows;
             this.minecraft.getTextureManager().register(TERRAIN_TEXTURE_ID, this.terrainTexture);

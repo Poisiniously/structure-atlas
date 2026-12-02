@@ -43,7 +43,7 @@ processResources {
 }
 
 java {
-    // Minecraft 1.21.4 requires Java 21
+    // Minecraft 1.21.5 requires Java 21
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
     }
