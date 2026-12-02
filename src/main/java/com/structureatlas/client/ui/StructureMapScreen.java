@@ -1,5 +1,7 @@
 package com.structureatlas.client.ui;
 
+import com.mojang.blaze3d.platform.NativeImage;
+import com.structureatlas.StructureAtlasMod;
 import com.structureatlas.client.StructureAtlasClient;
 import com.structureatlas.client.compat.XaeroWaypointBridge;
 import com.structureatlas.client.sync.LootSyncManager;
@@ -14,8 +16,10 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
@@ -43,9 +47,16 @@ public final class StructureMapScreen extends Screen {
     private static final double MIN_ZOOM = 0.008;
     private static final double MAX_ZOOM = 1.5;
     private static final int MAX_DYNAMIC_SCAN_CHUNKS = 1024;
+    private static final long TERRAIN_DRAG_INTERVAL_NANOS = 90_000_000L;
+    private static final Identifier TERRAIN_TEXTURE_ID = StructureAtlasMod.id("dynamic/terrain_map");
 
-    private static final ExecutorService WORKER_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "structure-atlas-worker");
+    private static final ExecutorService STRUCTURE_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "structure-atlas-structures");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final ExecutorService TERRAIN_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "structure-atlas-terrain");
         t.setDaemon(true);
         return t;
     });
@@ -105,8 +116,13 @@ public final class StructureMapScreen extends Screen {
     private int filterTop;
     private int filterH;
 
-    // Cached client-side biome map tile buffer (recomputed asynchronously when camera/seed changes)
+    // Cached client-side biome map tile buffer + GPU DynamicTexture (single draw call per frame)
     private volatile TerrainSnapshot cachedTerrain;
+    private TerrainSnapshot uploadedTerrain;
+    private DynamicTexture terrainTexture;
+    private int terrainTexW = 0;
+    private int terrainTexH = 0;
+    private long lastTerrainRequestNanos = 0L;
     private int requestedTerrainTilePx = -1;
     private long requestedTerrainSeed = Long.MIN_VALUE;
     private String requestedTerrainDim = "";
@@ -457,7 +473,7 @@ public final class StructureMapScreen extends Screen {
         final String dimSnapshot = this.dimensionId;
         final int gen = this.scanGeneration.incrementAndGet();
 
-        WORKER_EXECUTOR.execute(() -> {
+        STRUCTURE_EXECUTOR.execute(() -> {
             if (this.scanGeneration.get() != gen) {
                 return;
             }
@@ -906,8 +922,8 @@ public final class StructureMapScreen extends Screen {
     }
 
     private void renderBiomeTerrainBackground(GuiGraphicsExtractor graphics, double playerX, double playerZ) {
-        // Ultra-crisp 2px cartographic tiles when settled, 5px while actively dragging for 60+ FPS
-        int tilePx = this.dragging ? 5 : 2;
+        // Crisp 2px cartographic tiles when settled, 4px while dragging; rendered in ONE GPU blit call
+        int tilePx = this.dragging ? 4 : 2;
         int cols = (this.mapW + tilePx - 1) / tilePx;
         int rows = (this.mapH + tilePx - 1) / tilePx;
         int centerX = this.mapLeft + this.mapW / 2;
@@ -925,7 +941,15 @@ public final class StructureMapScreen extends Screen {
             || this.requestedTerrainOriginZ != originBlockZ
             || this.requestedTerrainZoomBits != zoomBits;
 
-        if (needsRequest) {
+        long now = System.nanoTime();
+        boolean throttled = this.dragging
+            && this.cachedTerrain != null
+            && this.cachedTerrain.seed() == this.activeSeed
+            && this.cachedTerrain.dim().equals(this.dimensionId)
+            && (now - this.lastTerrainRequestNanos) < TERRAIN_DRAG_INTERVAL_NANOS;
+
+        if (needsRequest && !throttled) {
+            this.lastTerrainRequestNanos = now;
             this.requestedTerrainTilePx = tilePx;
             this.requestedTerrainSeed = this.activeSeed;
             this.requestedTerrainDim = this.dimensionId;
@@ -942,7 +966,7 @@ public final class StructureMapScreen extends Screen {
             final double blocksPerTile = tilePx / this.zoom;
             final int gen = this.terrainGeneration.incrementAndGet();
 
-            WORKER_EXECUTOR.execute(() -> {
+            TERRAIN_EXECUTOR.execute(() -> {
                 if (this.terrainGeneration.get() != gen) {
                     return;
                 }
@@ -972,42 +996,75 @@ public final class StructureMapScreen extends Screen {
             return;
         }
 
-        int offsetX = 0;
-        int offsetY = 0;
-        if (snapshot.zoomBits() == zoomBits) {
-            offsetX = (int) Math.round((snapshot.originX() - originBlockX) * this.zoom);
-            offsetY = (int) Math.round((snapshot.originZ() - originBlockZ) * this.zoom);
+        if (snapshot != this.uploadedTerrain) {
+            uploadTerrainSnapshot(snapshot);
+            this.uploadedTerrain = snapshot;
         }
 
-        // Horizontal run-length batching cuts draw calls by ~75% while preserving crisp 2px detail
-        int step = snapshot.tilePx();
-        int[] colors = snapshot.colors();
+        if (this.terrainTexture == null) {
+            return;
+        }
+
+        double snapshotZoom = Double.longBitsToDouble(snapshot.zoomBits());
+        double scaleRatio = snapshotZoom > 0.0 ? (this.zoom / snapshotZoom) : 1.0;
+        int drawX = this.mapLeft + (int) Math.round((snapshot.originX() - originBlockX) * this.zoom);
+        int drawY = this.mapTop + (int) Math.round((snapshot.originZ() - originBlockZ) * this.zoom);
+        int drawW = Math.max(1, (int) Math.round(snapshot.cols() * snapshot.tilePx() * scaleRatio));
+        int drawH = Math.max(1, (int) Math.round(snapshot.rows() * snapshot.tilePx() * scaleRatio));
+
+        graphics.blit(
+            RenderPipelines.GUI_TEXTURED,
+            TERRAIN_TEXTURE_ID,
+            drawX,
+            drawY,
+            0.0f,
+            0.0f,
+            drawW,
+            drawH,
+            snapshot.cols(),
+            snapshot.rows(),
+            snapshot.cols(),
+            snapshot.rows()
+        );
+    }
+
+    private void uploadTerrainSnapshot(TerrainSnapshot snapshot) {
+        if (this.minecraft == null) return;
         int sCols = snapshot.cols();
         int sRows = snapshot.rows();
-        int mapRight = this.mapLeft + this.mapW;
-        int mapBottom = this.mapTop + this.mapH;
+        if (sCols <= 0 || sRows <= 0) return;
 
+        if (this.terrainTexture == null || this.terrainTexW != sCols || this.terrainTexH != sRows) {
+            releaseTerrainTexture();
+            this.terrainTexture = new DynamicTexture("structureatlas_terrain", sCols, sRows, false);
+            this.terrainTexW = sCols;
+            this.terrainTexH = sRows;
+            this.minecraft.getTextureManager().register(TERRAIN_TEXTURE_ID, this.terrainTexture);
+        }
+
+        NativeImage pixels = this.terrainTexture.getPixels();
+        if (pixels == null) return;
+        int[] colors = snapshot.colors();
         for (int row = 0; row < sRows; row++) {
-            int y0 = this.mapTop + offsetY + row * step;
-            int y1 = y0 + step;
-            if (y1 <= this.mapTop || y0 >= mapBottom) continue;
-            y0 = Math.max(this.mapTop, y0);
-            y1 = Math.min(mapBottom, y1);
             int rowOffset = row * sCols;
-            int col = 0;
-            while (col < sCols) {
-                int color = colors[rowOffset + col];
-                int runEnd = col + 1;
-                while (runEnd < sCols && colors[rowOffset + runEnd] == color) {
-                    runEnd++;
-                }
-                int x0 = this.mapLeft + offsetX + col * step;
-                int x1 = this.mapLeft + offsetX + runEnd * step;
-                if (x1 > this.mapLeft && x0 < mapRight) {
-                    graphics.fill(Math.max(this.mapLeft, x0), y0, Math.min(mapRight, x1), y1, color);
-                }
-                col = runEnd;
+            for (int col = 0; col < sCols; col++) {
+                pixels.setPixel(col, row, colors[rowOffset + col]);
             }
+        }
+        this.terrainTexture.upload();
+    }
+
+    private void releaseTerrainTexture() {
+        if (this.terrainTexture != null) {
+            if (this.minecraft != null) {
+                this.minecraft.getTextureManager().release(TERRAIN_TEXTURE_ID);
+            } else {
+                this.terrainTexture.close();
+            }
+            this.terrainTexture = null;
+            this.terrainTexW = 0;
+            this.terrainTexH = 0;
+            this.uploadedTerrain = null;
         }
     }
 
@@ -1272,11 +1329,18 @@ public final class StructureMapScreen extends Screen {
         }
         this.hovered = bestHover;
 
-        // Compact adaptive icon sizing (smaller pins so the detailed biome map shines through!)
+        // Compact adaptive icon sizing + screen-space decluttering so far-out zoom stays 60+ FPS
         boolean farZoom = this.zoom < 0.035;
         int baseBadgeSize = farZoom ? 10 : 12;
         float baseItemScale = farZoom ? 0.50f : 0.625f;
+        int cellSize = farZoom ? 9 : 7;
+        int gridCols = Math.max(1, (this.mapW + 20) / cellSize + 1);
+        int gridRows = Math.max(1, (this.mapH + 20) / cellSize + 1);
+        boolean[] occupied = new boolean[gridCols * gridRows];
         int visiblePins = 0;
+        int selectedSx = 0;
+        int selectedSy = 0;
+        boolean drawSelectedOnTop = false;
 
         for (StructureEntry entry : this.structures) {
             if (!isEntryVisible(entry, query)) {
@@ -1290,32 +1354,34 @@ public final class StructureMapScreen extends Screen {
             }
             visiblePins++;
 
-            boolean isSelected = entry.equals(this.selected);
-            boolean isHovered = entry.equals(this.hovered);
-            boolean isLooted = isEntryLooted(entry);
-
-            int badgeSize = isSelected ? 16 : (isHovered ? 14 : baseBadgeSize);
-            float itemScale = isSelected ? 0.8125f : (isHovered ? 0.75f : baseItemScale);
-            int slotX = sx - badgeSize / 2;
-            int slotY = sy - badgeSize / 2;
-
-            int borderColor = isSelected ? 0xFFFACC15
-                : (isHovered ? 0xFFE5C158
-                : (isLooted ? 0xFF22C55E : 0xFF475569));
-            int fillColor = isSelected ? 0xEE1E2633 : (isLooted ? 0xCC0D1812 : 0xCC11161D);
-
-            drawPinFrame(graphics, slotX, slotY, badgeSize, borderColor, fillColor);
-            drawScaledItem(graphics, VanillaStructureIcons.resolveItem(entry.registryId()), sx, sy, itemScale);
-
-            if (isLooted) {
-                graphics.fill(slotX + 1, slotY + 1, slotX + badgeSize - 1, slotY + badgeSize - 1, 0x55000000);
-                drawLootedBadge(graphics, slotX - 2, slotY - 2);
+            if (entry.equals(this.selected)) {
+                selectedSx = sx;
+                selectedSy = sy;
+                drawSelectedOnTop = true;
+                continue;
+            }
+            if (entry.equals(this.hovered)) {
+                continue;
             }
 
-            String wpKey = entry.registryId() + "@" + entry.x() + "," + entry.z();
-            if (this.activeWaypointIds.contains(wpKey)) {
-                drawWaypointBadge(graphics, slotX + badgeSize - 2, slotY - 1);
+            int gx = (sx - (this.mapLeft - 10)) / cellSize;
+            int gy = (sy - (this.mapTop - 10)) / cellSize;
+            if (gx >= 0 && gx < gridCols && gy >= 0 && gy < gridRows) {
+                int cellIdx = gy * gridCols + gx;
+                if (occupied[cellIdx]) {
+                    continue;
+                }
+                occupied[cellIdx] = true;
             }
+
+            drawStructurePin(graphics, entry, sx, sy, baseBadgeSize, baseItemScale, false, false);
+        }
+
+        if (drawSelectedOnTop && this.selected != null) {
+            drawStructurePin(graphics, this.selected, selectedSx, selectedSy, 16, 0.8125f, true, this.selected.equals(this.hovered));
+        }
+        if (this.hovered != null && !this.hovered.equals(this.selected)) {
+            drawStructurePin(graphics, this.hovered, bestHoverSx, bestHoverSy, 14, 0.75f, false, true);
         }
 
         // 4. Cartographic HUD overlays (compass, live coordinates, scale bar, pin count)
@@ -1324,6 +1390,39 @@ public final class StructureMapScreen extends Screen {
         // 5. Floating hover tooltip card drawn cleanly on top of pins
         if (this.hovered != null) {
             drawHoverTooltipCard(graphics, this.hovered, bestHoverSx, bestHoverSy);
+        }
+    }
+
+    private void drawStructurePin(
+        GuiGraphicsExtractor graphics,
+        StructureEntry entry,
+        int sx,
+        int sy,
+        int badgeSize,
+        float itemScale,
+        boolean isSelected,
+        boolean isHovered
+    ) {
+        boolean isLooted = isEntryLooted(entry);
+        int slotX = sx - badgeSize / 2;
+        int slotY = sy - badgeSize / 2;
+
+        int borderColor = isSelected ? 0xFFFACC15
+            : (isHovered ? 0xFFE5C158
+            : (isLooted ? 0xFF22C55E : 0xFF475569));
+        int fillColor = isSelected ? 0xEE1E2633 : (isLooted ? 0xCC0D1812 : 0xCC11161D);
+
+        drawPinFrame(graphics, slotX, slotY, badgeSize, borderColor, fillColor);
+        drawScaledItem(graphics, VanillaStructureIcons.resolveItem(entry.registryId()), sx, sy, itemScale);
+
+        if (isLooted) {
+            graphics.fill(slotX + 1, slotY + 1, slotX + badgeSize - 1, slotY + badgeSize - 1, 0x55000000);
+            drawLootedBadge(graphics, slotX - 2, slotY - 2);
+        }
+
+        String wpKey = entry.registryId() + "@" + entry.x() + "," + entry.z();
+        if (this.activeWaypointIds.contains(wpKey)) {
+            drawWaypointBadge(graphics, slotX + badgeSize - 2, slotY - 1);
         }
     }
 
@@ -1510,6 +1609,7 @@ public final class StructureMapScreen extends Screen {
     public void removed() {
         this.scanGeneration.incrementAndGet();
         this.terrainGeneration.incrementAndGet();
+        releaseTerrainTexture();
         StructureAtlasClient.setActiveMapScreen(null);
         super.removed();
     }
