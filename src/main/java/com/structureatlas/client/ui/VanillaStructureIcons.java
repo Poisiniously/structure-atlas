@@ -31,9 +31,6 @@ public final class VanillaStructureIcons {
         if (path.contains("monument")) {
             return new ItemStack(Items.PRISMARINE_CRYSTALS);
         }
-        if (path.contains("trial_chambers")) {
-            return new ItemStack(Items.TRIAL_KEY);
-        }
         if (path.contains("mansion")) {
             return new ItemStack(Items.TOTEM_OF_UNDYING);
         }

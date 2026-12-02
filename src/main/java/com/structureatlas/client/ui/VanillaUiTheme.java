@@ -24,30 +24,30 @@ public final class VanillaUiTheme {
 
     // Official Vanilla GUI sprites (blitSprite)
     public static final ResourceLocation POPUP_BG_SPRITE =
-        ResourceLocation.withDefaultNamespace("popup/background");
+        new ResourceLocation("minecraft", "popup/background");
     public static final ResourceLocation SLOT_FRAME_SPRITE =
-        ResourceLocation.withDefaultNamespace("widget/slot_frame");
+        new ResourceLocation("minecraft", "widget/slot_frame");
     public static final ResourceLocation SCROLLER_SPRITE =
-        ResourceLocation.withDefaultNamespace("widget/scroller");
+        new ResourceLocation("minecraft", "widget/scroller");
     public static final ResourceLocation SCROLLER_BG_SPRITE =
-        ResourceLocation.withDefaultNamespace("widget/scroller_background");
+        new ResourceLocation("minecraft", "widget/scroller_background");
     public static final ResourceLocation SEARCH_ICON_SPRITE =
-        ResourceLocation.withDefaultNamespace("icon/search");
+        new ResourceLocation("minecraft", "icon/search");
     public static final ResourceLocation CARTOGRAPHY_MAP_SPRITE =
-        ResourceLocation.withDefaultNamespace("container/cartography_table/map");
+        new ResourceLocation("minecraft", "container/cartography_table/map");
 
     // Official Vanilla GUI textures (blit)
     public static final ResourceLocation MENU_LIST_BACKGROUND =
-        ResourceLocation.withDefaultNamespace("textures/gui/menu_list_background.png");
+        new ResourceLocation("minecraft", "textures/gui/menu_list_background.png");
     public static final ResourceLocation HEADER_SEPARATOR =
-        ResourceLocation.withDefaultNamespace("textures/gui/header_separator.png");
+        new ResourceLocation("minecraft", "textures/gui/header_separator.png");
     public static final ResourceLocation FOOTER_SEPARATOR =
-        ResourceLocation.withDefaultNamespace("textures/gui/footer_separator.png");
+        new ResourceLocation("minecraft", "textures/gui/footer_separator.png");
 
     private static final ResourceLocation PROBE_TEXTURE =
-        ResourceLocation.withDefaultNamespace("textures/gui/sprites/popup/background.png");
+        new ResourceLocation("minecraft", "textures/gui/sprites/popup/background.png");
     private static final ResourceLocation FALLBACK_PROBE_TEXTURE =
-        ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
+        new ResourceLocation("minecraft", "textures/gui/container/generic_54.png");
 
     private static boolean darkPackDetected = false;
 

@@ -28,7 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.20.6.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
@@ -167,7 +167,6 @@ public final class StructureMapScreen extends Screen {
         }
         return List.of(
             new FilterOption("village", "Villages", "minecraft:village_plains"),
-            new FilterOption("trial_chambers", "Trial Chambers", "minecraft:trial_chambers"),
             new FilterOption("ancient_city", "Ancient City", "minecraft:ancient_city"),
             new FilterOption("stronghold", "Stronghold", "minecraft:stronghold"),
             new FilterOption("monument", "Ocean Monument", "minecraft:monument"),

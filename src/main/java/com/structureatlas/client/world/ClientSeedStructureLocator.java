@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * 100% client-side seed-based structure locator for Minecraft 1.21.
+ * 100% client-side seed-based structure locator for Minecraft 1.20.6.
  *
  * Uses Vanilla Minecraft's exact RandomSpreadStructurePlacement salts, spacing,
  * separation, spread types, Stronghold concentric rings, and official Overworld
@@ -119,17 +119,7 @@ public final class ClientSeedStructureLocator {
             putUnique(out, id, name, "settlement", bx, 68, bz, "V", 10);
         });
 
-        // 2. Trial Chambers (spacing 34, separation 12, salt 94251327, linear — excluded from Deep Dark)
-        scanRandomSpread(seed, 34, 12, 94251327, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
-            int bx = (cx << 4) + 8;
-            int bz = (cz << 4) + 8;
-            if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness > 0.03 && c.erosion < -0.375) return;
-            putUnique(out, "minecraft:trial_chambers", "Trial Chambers", "dungeon", bx, -18, bz, "TC", 6);
-        });
-
-        // 3. Ancient Cities (spacing 24, separation 8, salt 20083232, linear — deep dark under mountain erosion)
+        // 2. Ancient Cities (spacing 24, separation 8, salt 20083232, linear — deep dark under mountain erosion)
         scanRandomSpread(seed, 24, 8, 20083232, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
