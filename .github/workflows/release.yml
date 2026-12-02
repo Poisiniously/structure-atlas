@@ -1,0 +1,147 @@
+name: Build & Bundle Release
+
+on:
+  push:
+    branches:
+      - 'fabric-*'
+    paths-ignore:
+      - 'README.md'
+      - 'LICENSE'
+  workflow_dispatch:
+    inputs:
+      branches:
+        description: 'Branches to build ("all" for every fabric-* branch, or comma-separated list)'
+        required: false
+        default: 'all'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - name: Determine target branches
+        id: set-matrix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_BRANCHES: ${{ inputs.branches }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            MATRIX=$(jq -nc --arg b "${{ github.ref_name }}" '[$b]')
+          elif [ -z "$INPUT_BRANCHES" ] || [ "$INPUT_BRANCHES" = "all" ]; then
+            MATRIX=$(gh api --paginate "repos/${{ github.repository }}/branches?per_page=100" \
+              --jq '[.[].name | select(startswith("fabric-"))] | sort')
+          else
+            MATRIX=$(jq -nc --arg raw "$INPUT_BRANCHES" \
+              '$raw | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))')
+          fi
+          echo "Target branches: $MATRIX"
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: discover
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: ${{ fromJson(needs.discover.outputs.matrix) }}
+    steps:
+      - name: Checkout ${{ matrix.branch }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+
+      - name: Read build metadata
+        id: meta
+        run: |
+          MOD_VERSION=$(grep -E '^mod_version=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          MC_VERSION=$(grep -E '^minecraft_version=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          ARCHIVES_NAME=$(grep -E '^archives_base_name=' gradle.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          JAVA_VERSION=$(grep -oE 'JavaLanguageVersion\.of\([0-9]+\)' build.gradle | grep -oE '[0-9]+' | head -n 1)
+          GRADLE_VERSION=$(grep -oE 'gradle-[0-9]+\.[0-9]+(\.[0-9]+)?' gradle/wrapper/gradle-wrapper.properties | sed 's/gradle-//' | head -n 1)
+
+          JAVA_VERSION=${JAVA_VERSION:-21}
+          GRADLE_VERSION=${GRADLE_VERSION:-8.8}
+
+          echo "mod_version=$MOD_VERSION" >> "$GITHUB_OUTPUT"
+          echo "mc_version=$MC_VERSION" >> "$GITHUB_OUTPUT"
+          echo "archives_name=$ARCHIVES_NAME" >> "$GITHUB_OUTPUT"
+          echo "java_version=$JAVA_VERSION" >> "$GITHUB_OUTPUT"
+          echo "gradle_version=$GRADLE_VERSION" >> "$GITHUB_OUTPUT"
+
+          echo "Building $ARCHIVES_NAME $MOD_VERSION for MC $MC_VERSION (Java $JAVA_VERSION, Gradle $GRADLE_VERSION)"
+
+      - name: Setup Java ${{ steps.meta.outputs.java_version }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: ${{ steps.meta.outputs.java_version }}
+
+      - name: Setup Gradle ${{ steps.meta.outputs.gradle_version }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ steps.meta.outputs.gradle_version }}
+
+      - name: Build mod JAR
+        run: gradle build --no-daemon
+
+      - name: Package versioned JAR
+        run: |
+          MOD_VER="${{ steps.meta.outputs.mod_version }}"
+          MC_VER="${{ steps.meta.outputs.mc_version }}"
+          NAME="${{ steps.meta.outputs.archives_name }}"
+          SRC_JAR="build/libs/${NAME}-${MOD_VER}.jar"
+          OUT_DIR="dist/${MOD_VER}"
+          OUT_JAR="${OUT_DIR}/${NAME}-${MOD_VER}+mc${MC_VER}.jar"
+
+          mkdir -p "$OUT_DIR"
+          cp "$SRC_JAR" "$OUT_JAR"
+          ls -lh "$OUT_JAR"
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mod-jar-${{ matrix.branch }}
+          path: dist/
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built JARs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mod-jar-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish bundled GitHub Release(s)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for VER_DIR in artifacts/*; do
+            [ -d "$VER_DIR" ] || continue
+            MOD_VER=$(basename "$VER_DIR")
+            TAG="v${MOD_VER}"
+
+            if ! gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+              gh release create "$TAG" \
+                --repo "${{ github.repository }}" \
+                --title "Structure Atlas ${MOD_VER}" \
+                --notes "Bundled Fabric builds for Structure Atlas ${MOD_VER}." \
+                "$VER_DIR"/*.jar
+            else
+              gh release upload "$TAG" \
+                --repo "${{ github.repository }}" \
+                "$VER_DIR"/*.jar \
+                --clobber
+            fi
+          done
