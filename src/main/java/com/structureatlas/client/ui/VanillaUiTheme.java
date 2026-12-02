@@ -22,20 +22,6 @@ import java.util.Optional;
 public final class VanillaUiTheme {
     private VanillaUiTheme() {}
 
-    // Official Vanilla GUI sprites (blitSprite)
-    public static final ResourceLocation POPUP_BG_SPRITE =
-        new ResourceLocation("minecraft", "popup/background");
-    public static final ResourceLocation SLOT_FRAME_SPRITE =
-        new ResourceLocation("minecraft", "widget/slot_frame");
-    public static final ResourceLocation SCROLLER_SPRITE =
-        new ResourceLocation("minecraft", "widget/scroller");
-    public static final ResourceLocation SCROLLER_BG_SPRITE =
-        new ResourceLocation("minecraft", "widget/scroller_background");
-    public static final ResourceLocation SEARCH_ICON_SPRITE =
-        new ResourceLocation("minecraft", "icon/search");
-    public static final ResourceLocation CARTOGRAPHY_MAP_SPRITE =
-        new ResourceLocation("minecraft", "container/cartography_table/map");
-
     // Official Vanilla GUI textures (blit)
     public static final ResourceLocation MENU_LIST_BACKGROUND =
         new ResourceLocation("minecraft", "textures/gui/options_background.png");
@@ -45,14 +31,30 @@ public final class VanillaUiTheme {
         new ResourceLocation("minecraft", "textures/gui/footer_separator.png");
 
     private static final ResourceLocation PROBE_TEXTURE =
-        new ResourceLocation("minecraft", "textures/gui/sprites/popup/background.png");
-    private static final ResourceLocation FALLBACK_PROBE_TEXTURE =
         new ResourceLocation("minecraft", "textures/gui/container/generic_54.png");
+    private static final ResourceLocation FALLBACK_PROBE_TEXTURE =
+        new ResourceLocation("minecraft", "textures/gui/container/inventory.png");
 
     private static boolean darkPackDetected = false;
 
     public static boolean isDarkResourcePack() {
         return StructureAtlasConfig.get().autoDetectDarkModeResourcePack && darkPackDetected;
+    }
+
+    public static int panelFillColor() {
+        return isDarkResourcePack() ? 0xFF2B2E36 : 0xFFC6C6C6;
+    }
+
+    public static int panelHighlightColor() {
+        return isDarkResourcePack() ? 0xFF474C59 : 0xFFFFFFFF;
+    }
+
+    public static int panelShadowColor() {
+        return isDarkResourcePack() ? 0xFF17191E : 0xFF555555;
+    }
+
+    public static int slotFillColor() {
+        return isDarkResourcePack() ? 0xFF1F2229 : 0xFF8B8B8B;
     }
 
     public static int titleTextColor() {

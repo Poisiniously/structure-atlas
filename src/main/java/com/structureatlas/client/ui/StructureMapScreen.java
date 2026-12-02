@@ -19,6 +19,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.HashSet;
@@ -29,7 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.20.2.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.20.1.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
@@ -603,32 +605,34 @@ public final class StructureMapScreen extends Screen {
         }
     }
 
+    private void drawVanillaPanel(GuiGraphics graphics, int x, int y, int w, int h) {
+        graphics.fill(x, y, x + w, y + h, 0xFF000000);
+        graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, VanillaUiTheme.panelShadowColor());
+        graphics.fill(x + 1, y + 1, x + w - 2, y + h - 2, VanillaUiTheme.panelHighlightColor());
+        graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, VanillaUiTheme.panelFillColor());
+    }
+
+    private void drawVanillaSlot(GuiGraphics graphics, int x, int y, int w, int h) {
+        graphics.fill(x, y, x + w, y + h, VanillaUiTheme.panelHighlightColor());
+        graphics.fill(x, y, x + w - 1, y + h - 1, VanillaUiTheme.panelShadowColor());
+        graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, VanillaUiTheme.slotFillColor());
+    }
+
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
-        // Draw standard Minecraft screen dim/blur first, then our vanilla 9-slice popup panel
-        super.renderBackground(graphics, mouseX, mouseY, delta);
-        graphics.blitSprite(
-            VanillaUiTheme.POPUP_BG_SPRITE,
-            this.panelLeft,
-            this.panelTop,
-            this.panelW,
-            this.panelH
-        );
+    public void renderBackground(GuiGraphics graphics) {
+        // Draw standard Minecraft screen dim first, then our vanilla beveled window panel
+        super.renderBackground(graphics);
+        drawVanillaPanel(graphics, this.panelLeft, this.panelTop, this.panelW, this.panelH);
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         // 1. Render background (screen dim + popup panel) and all vanilla widgets first
+        this.renderBackground(graphics);
         super.render(graphics, mouseX, mouseY, delta);
 
         // 2. Vanilla header icon + title text adapted to pack luminance
-        graphics.blitSprite(
-            VanillaUiTheme.CARTOGRAPHY_MAP_SPRITE,
-            this.panelLeft + 10,
-            this.panelTop + 8,
-            14,
-            14
-        );
+        drawScaledItem(graphics, new ItemStack(Items.FILLED_MAP), this.panelLeft + 17, this.panelTop + 15, 0.875f);
         graphics.drawString(
             this.font,
             this.title,
@@ -639,13 +643,7 @@ public final class StructureMapScreen extends Screen {
         );
 
         // Vanilla search icon beside Search EditBox
-        graphics.blitSprite(
-            VanillaUiTheme.SEARCH_ICON_SPRITE,
-            this.panelLeft + this.panelW - 196,
-            this.panelTop + 9,
-            12,
-            12
-        );
+        drawScaledItem(graphics, new ItemStack(Items.SPYGLASS), this.panelLeft + this.panelW - 190, this.panelTop + 15, 0.75f);
 
         // Seed label on Row 2
         graphics.drawString(
@@ -730,13 +728,7 @@ public final class StructureMapScreen extends Screen {
         String onText = Component.translatable("screen.structureatlas.toggle_on").getString();
         String offText = Component.translatable("screen.structureatlas.toggle_off").getString();
 
-        graphics.blitSprite(
-            VanillaUiTheme.POPUP_BG_SPRITE,
-            this.filterLeft,
-            this.filterTop,
-            FILTER_PANEL_W,
-            this.filterH
-        );
+        drawVanillaPanel(graphics, this.filterLeft, this.filterTop, FILTER_PANEL_W, this.filterH);
 
         // Header + All / None compact toggles
         graphics.drawString(
@@ -751,21 +743,15 @@ public final class StructureMapScreen extends Screen {
         int allX = this.filterLeft + FILTER_PANEL_W - 66;
         int noneX = this.filterLeft + FILTER_PANEL_W - 36;
         int btnY = this.filterTop + 5;
-        graphics.blitSprite(VanillaUiTheme.SLOT_FRAME_SPRITE, allX, btnY, 26, 13);
-        graphics.blitSprite(VanillaUiTheme.SLOT_FRAME_SPRITE, noneX, btnY, 30, 13);
+        drawVanillaSlot(graphics, allX, btnY, 26, 13);
+        drawVanillaSlot(graphics, noneX, btnY, 30, 13);
         graphics.drawString(this.font, Component.translatable("screen.structureatlas.filter_all"), allX + 6, btnY + 3, VanillaUiTheme.titleTextColor(), false);
         graphics.drawString(this.font, Component.translatable("screen.structureatlas.filter_none"), noneX + 4, btnY + 3, VanillaUiTheme.titleTextColor(), false);
 
         // Hide Looted quick toggle bar
         int hideRowY = this.filterTop + 21;
         boolean hideLooted = cfg.hideLootedStructures;
-        graphics.blitSprite(
-            VanillaUiTheme.SLOT_FRAME_SPRITE,
-            this.filterLeft + 6,
-            hideRowY,
-            FILTER_PANEL_W - 12,
-            15
-        );
+        drawVanillaSlot(graphics, this.filterLeft + 6, hideRowY, FILTER_PANEL_W - 12, 15);
         graphics.drawString(this.font, Component.translatable("screen.structureatlas.hide_looted"), this.filterLeft + 12, hideRowY + 4, VanillaUiTheme.titleTextColor(), false);
         String hideBadge = hideLooted ? onText : offText;
         int hideBadgeW = this.font.width(hideBadge);
@@ -781,13 +767,7 @@ public final class StructureMapScreen extends Screen {
         // Share Looted to Server quick toggle bar (opt-in to avoid public chat leaks)
         int shareRowY = this.filterTop + 38;
         boolean shareLooted = cfg.shareLootedToServer;
-        graphics.blitSprite(
-            VanillaUiTheme.SLOT_FRAME_SPRITE,
-            this.filterLeft + 6,
-            shareRowY,
-            FILTER_PANEL_W - 12,
-            15
-        );
+        drawVanillaSlot(graphics, this.filterLeft + 6, shareRowY, FILTER_PANEL_W - 12, 15);
         graphics.drawString(this.font, Component.translatable("screen.structureatlas.share_looted"), this.filterLeft + 12, shareRowY + 4, VanillaUiTheme.titleTextColor(), false);
         String shareBadge = shareLooted ? onText : offText;
         int shareBadgeW = this.font.width(shareBadge);
@@ -856,13 +836,14 @@ public final class StructureMapScreen extends Screen {
         }
         graphics.disableScissor();
 
-        // Official Vanilla scrollbar when list exceeds visible area
+        // Vanilla-style scrollbar when list exceeds visible area
         if (maxScroll > 0) {
             int barX = this.filterLeft + FILTER_PANEL_W - 10;
             graphics.fill(barX, listTop, barX + 6, listTop + listH, 0xFF000000);
             int thumbH = Math.max(16, (int) ((double) visibleRows / this.filterOptions.size() * listH));
             int thumbY = listTop + (int) ((double) this.filterScrollOffset / maxScroll * (listH - thumbH));
-            graphics.blitSprite(VanillaUiTheme.SCROLLER_SPRITE, barX, thumbY, 6, thumbH);
+            graphics.fill(barX, thumbY, barX + 6, thumbY + thumbH, 0xFF808080);
+            graphics.fill(barX, thumbY, barX + 5, thumbY + thumbH - 1, 0xFFC0C0C0);
         }
     }
 
@@ -1571,7 +1552,7 @@ public final class StructureMapScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollY) {
         if (this.filterPanelOpen && isInsideFilterPanel(mouseX, mouseY)) {
             int listH = Math.max(FILTER_ROW_H, this.filterH - (FILTER_LIST_TOP_OFFSET + 6));
             int visibleRows = Math.max(1, listH / FILTER_ROW_H);
@@ -1583,7 +1564,7 @@ public final class StructureMapScreen extends Screen {
             adjustZoom(scrollY > 0 ? 1.22 : 0.80);
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        return super.mouseScrolled(mouseX, mouseY, scrollY);
     }
 
     private boolean isInsideMap(double x, double y) {
