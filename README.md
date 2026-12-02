@@ -1,5 +1,5 @@
 # Structure Atlas
-A minecraft mod made to show structures in your world. You can make Xaero's Minimap waypoints directly from the menu, standard binding id `Shift+M`.
+A minecraft mod made to show structures in your world. You can make Xaero's Minimap waypoints directly from the menu, standard binding is `Shift+M`.
 ## Map generation
 When you enter a world seed, the mod samples Minecraft's built-in NormalNoise climate channels (temperature, vegetation, continentalness, erosion, and ridge noise) across the visible map area at 2×2-pixel resolution (switching to 5×5 while dragging so panning stays smooth) to determine each tile's biome, rivers, oceans, and elevation.
 
