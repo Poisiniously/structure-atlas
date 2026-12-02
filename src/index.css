@@ -1,0 +1,141 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #111317;
+    color: #e8ecf2;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+/* Authentic Minecraft 9-slice beveled button & panel surfaces for Vanilla and Dark Mode texture packs */
+.mc-panel-vanilla {
+  background-color: #c6c6c6;
+  color: #3f3f3f;
+  border: 2px solid #000000;
+  box-shadow:
+    inset 3px 3px 0 0 #ffffff,
+    inset -3px -3px 0 0 #555555;
+}
+
+.mc-panel-dark-default {
+  background-color: #2b2b2b;
+  color: #e0e0e0;
+  border: 2px solid #090909;
+  box-shadow:
+    inset 3px 3px 0 0 #444444,
+    inset -3px -3px 0 0 #171717;
+}
+
+.mc-panel-dark-tweaks {
+  background-color: #1f2227;
+  color: #e4e7ec;
+  border: 2px solid #08090b;
+  box-shadow:
+    inset 3px 3px 0 0 #353a43,
+    inset -3px -3px 0 0 #101215;
+}
+
+.mc-slot-vanilla {
+  background-color: #8b8b8b;
+  box-shadow:
+    inset 2px 2px 0 0 #373737,
+    inset -2px -2px 0 0 #ffffff;
+}
+
+.mc-slot-dark-default {
+  background-color: #1a1a1a;
+  box-shadow:
+    inset 2px 2px 0 0 #0c0c0c,
+    inset -2px -2px 0 0 #3d3d3d;
+}
+
+.mc-slot-dark-tweaks {
+  background-color: #121418;
+  box-shadow:
+    inset 2px 2px 0 0 #07080a,
+    inset -2px -2px 0 0 #2f343d;
+}
+
+.mc-btn-vanilla {
+  background-color: #7c7c7c;
+  color: #ffffff;
+  border: 2px solid #000000;
+  text-shadow: 1px 1px 0 #2a2a2a;
+  box-shadow:
+    inset 2px 2px 0 0 #aaaaaa,
+    inset -2px -2px 0 0 #4d4d4d;
+}
+.mc-btn-vanilla:hover:not(:disabled) {
+  background-color: #6b7ba6;
+  color: #ffffa0;
+  box-shadow:
+    inset 2px 2px 0 0 #95a7d6,
+    inset -2px -2px 0 0 #3f4b6e;
+}
+.mc-btn-vanilla:active:not(:disabled) {
+  box-shadow:
+    inset 2px 2px 0 0 #3f4b6e,
+    inset -2px -2px 0 0 #95a7d6;
+}
+
+.mc-btn-dark-default {
+  background-color: #3b3b3b;
+  color: #e8e8e8;
+  border: 2px solid #0a0a0a;
+  text-shadow: 1px 1px 0 #111111;
+  box-shadow:
+    inset 2px 2px 0 0 #555555,
+    inset -2px -2px 0 0 #212121;
+}
+.mc-btn-dark-default:hover:not(:disabled) {
+  background-color: #4b556b;
+  color: #ffffa0;
+  box-shadow:
+    inset 2px 2px 0 0 #6c7996,
+    inset -2px -2px 0 0 #282f3e;
+}
+
+.mc-btn-dark-tweaks {
+  background-color: #2e333b;
+  color: #eef1f6;
+  border: 2px solid #08090b;
+  text-shadow: 1px 1px 0 #0c0e11;
+  box-shadow:
+    inset 2px 2px 0 0 #454c58,
+    inset -2px -2px 0 0 #181b20;
+}
+.mc-btn-dark-tweaks:hover:not(:disabled) {
+  background-color: #3d4b63;
+  color: #ffffa0;
+  box-shadow:
+    inset 2px 2px 0 0 #5a6d8e,
+    inset -2px -2px 0 0 #202837;
+}
+
+.mc-tooltip {
+  background-color: rgba(16, 0, 16, 0.94);
+  border: 2px solid #28007f;
+  box-shadow:
+    0 0 0 2px #100010,
+    inset 0 0 0 1px rgba(80, 0, 255, 0.45);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
