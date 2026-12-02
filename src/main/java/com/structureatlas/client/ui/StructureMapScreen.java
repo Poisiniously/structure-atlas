@@ -1,5 +1,6 @@
 package com.structureatlas.client.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.structureatlas.StructureAtlasMod;
 import com.structureatlas.client.StructureAtlasClient;
@@ -21,7 +22,6 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.HashSet;
 import java.util.List;
@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 26.2.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 26.3.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
@@ -1429,7 +1429,7 @@ public final class StructureMapScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (this.seedBox != null && this.seedBox.isFocused()
-            && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
+            && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
             applySeedInput();
             return true;
         }

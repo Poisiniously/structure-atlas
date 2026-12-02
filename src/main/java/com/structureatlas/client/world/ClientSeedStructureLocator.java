@@ -7,6 +7,7 @@ import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
+import net.minecraft.world.level.levelgen.synth.Noise;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 
 import java.util.ArrayList;
@@ -17,7 +18,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * 100% client-side seed-based structure locator for Minecraft 26.2.
+ * 100% client-side seed-based structure locator for Minecraft 26.3.
  *
  * Uses Vanilla Minecraft's exact RandomSpreadStructurePlacement salts, spacing,
  * separation, spread types, Stronghold concentric rings, and official Overworld
@@ -474,21 +475,21 @@ public final class ClientSeedStructureLocator {
     }
 
     private static final class NetherClimate {
-        private final NormalNoise temperature;
-        private final NormalNoise humidity;
+        private final Noise temperature;
+        private final Noise humidity;
 
         NetherClimate(long worldSeed) {
             PositionalRandomFactory factory = new XoroshiroRandomSource(worldSeed).forkPositional();
-            this.temperature = NormalNoise.create(factory.fromHashOf("minecraft:temperature"), -7, 1.0, 1.0);
-            this.humidity = NormalNoise.create(factory.fromHashOf("minecraft:vegetation"), -7, 1.0, 1.0);
+            this.temperature = NormalNoise.createParity(-7, 1.0, 1.0).create(factory.fromHashOf("minecraft:temperature"));
+            this.humidity = NormalNoise.createParity(-7, 1.0, 1.0).create(factory.fromHashOf("minecraft:vegetation"));
         }
 
         // 0 = Nether Wastes, 1 = Soul Sand Valley, 2 = Crimson Forest, 3 = Warped Forest, 4 = Basalt Deltas
         int sampleBiomeIndex(int blockX, int blockZ, float[] heights, int idx) {
             double qx = blockX >> 2;
             double qz = blockZ >> 2;
-            double t = this.temperature.getValue(qx, 0.0, qz);
-            double h = this.humidity.getValue(qx, 0.0, qz);
+            double t = this.temperature.get(qx, 0.0, qz);
+            double h = this.humidity.get(qx, 0.0, qz);
             if (heights != null) {
                 heights[idx] = (float) (t * 0.45 + h * 0.35);
             }
@@ -514,15 +515,15 @@ public final class ClientSeedStructureLocator {
     }
 
     private static final class EndTerrain {
-        private final NormalNoise islandNoise;
+        private final Noise islandNoise;
 
         EndTerrain(long worldSeed) {
             PositionalRandomFactory factory = new XoroshiroRandomSource(worldSeed).forkPositional();
-            this.islandNoise = NormalNoise.create(factory.fromHashOf("minecraft:ridge"), -6, 1.0, 1.0);
+            this.islandNoise = NormalNoise.createParity(-6, 1.0, 1.0).create(factory.fromHashOf("minecraft:ridge"));
         }
 
         double sampleDensity(int blockX, int blockZ) {
-            return this.islandNoise.getValue(blockX >> 2, 0.0, blockZ >> 2);
+            return this.islandNoise.get(blockX >> 2, 0.0, blockZ >> 2);
         }
 
         boolean isOuterIsland(int blockX, int blockZ) {
@@ -534,34 +535,34 @@ public final class ClientSeedStructureLocator {
         private static final Climate.ParameterList<ResourceKey<Biome>> OVERWORLD_BIOMES =
             MultiNoiseBiomeSourceParameterList.knownPresets().get(MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD);
 
-        private final NormalNoise shift;
-        private final NormalNoise temperature;
-        private final NormalNoise vegetation;
-        private final NormalNoise continentalness;
-        private final NormalNoise erosion;
-        private final NormalNoise ridge;
+        private final Noise shift;
+        private final Noise temperature;
+        private final Noise vegetation;
+        private final Noise continentalness;
+        private final Noise erosion;
+        private final Noise ridge;
 
         OverworldClimate(long worldSeed) {
             PositionalRandomFactory factory = new XoroshiroRandomSource(worldSeed).forkPositional();
-            this.shift = NormalNoise.create(factory.fromHashOf("minecraft:offset"), -3, 1.0, 1.0, 1.0, 0.0);
-            this.temperature = NormalNoise.create(factory.fromHashOf("minecraft:temperature"), -10, 1.5, 0.0, 1.0, 0.0, 0.0, 0.0);
-            this.vegetation = NormalNoise.create(factory.fromHashOf("minecraft:vegetation"), -8, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0);
-            this.continentalness = NormalNoise.create(factory.fromHashOf("minecraft:continentalness"), -9, 1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0);
-            this.erosion = NormalNoise.create(factory.fromHashOf("minecraft:erosion"), -9, 1.0, 1.0, 0.0, 1.0, 1.0);
-            this.ridge = NormalNoise.create(factory.fromHashOf("minecraft:ridge"), -7, 1.0, 2.0, 1.0, 0.0, 0.0, 0.0);
+            this.shift = NormalNoise.createParity(-3, 1.0, 1.0, 1.0, 0.0).create(factory.fromHashOf("minecraft:offset"));
+            this.temperature = NormalNoise.createParity(-10, 1.5, 0.0, 1.0, 0.0, 0.0, 0.0).create(factory.fromHashOf("minecraft:temperature"));
+            this.vegetation = NormalNoise.createParity(-8, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0).create(factory.fromHashOf("minecraft:vegetation"));
+            this.continentalness = NormalNoise.createParity(-9, 1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0).create(factory.fromHashOf("minecraft:continentalness"));
+            this.erosion = NormalNoise.createParity(-9, 1.0, 1.0, 0.0, 1.0, 1.0).create(factory.fromHashOf("minecraft:erosion"));
+            this.ridge = NormalNoise.createParity(-7, 1.0, 2.0, 1.0, 0.0, 0.0, 0.0).create(factory.fromHashOf("minecraft:ridge"));
         }
 
         ClimateSample sample(int blockX, int blockZ) {
             double qx = blockX >> 2;
             double qz = blockZ >> 2;
-            double wx = qx + this.shift.getValue(qx, 0.0, qz) * 4.0;
-            double wz = qz + this.shift.getValue(qz, qx, 0.0) * 4.0;
+            double wx = qx + this.shift.get(qx, 0.0, qz) * 4.0;
+            double wz = qz + this.shift.get(qz, qx, 0.0) * 4.0;
             return new ClimateSample(
-                this.temperature.getValue(wx, 0.0, wz),
-                this.vegetation.getValue(wx, 0.0, wz),
-                this.continentalness.getValue(wx, 0.0, wz),
-                this.erosion.getValue(wx, 0.0, wz),
-                this.ridge.getValue(wx, 0.0, wz)
+                this.temperature.get(wx, 0.0, wz),
+                this.vegetation.get(wx, 0.0, wz),
+                this.continentalness.get(wx, 0.0, wz),
+                this.erosion.get(wx, 0.0, wz),
+                this.ridge.get(wx, 0.0, wz)
             );
         }
 
@@ -581,15 +582,15 @@ public final class ClientSeedStructureLocator {
         int sampleDetailed(int blockX, int blockZ, float[] heights, boolean[] waterFlags, int idx) {
             double qx = blockX >> 2;
             double qz = blockZ >> 2;
-            double wx = qx + this.shift.getValue(qx, 0.0, qz) * 4.0;
-            double wz = qz + this.shift.getValue(qz, qx, 0.0) * 4.0;
-            double c = this.continentalness.getValue(wx, 0.0, wz);
-            double t = this.temperature.getValue(wx, 0.0, wz);
+            double wx = qx + this.shift.get(qx, 0.0, qz) * 4.0;
+            double wz = qz + this.shift.get(qz, qx, 0.0) * 4.0;
+            double c = this.continentalness.get(wx, 0.0, wz);
+            double t = this.temperature.get(wx, 0.0, wz);
 
             // Deep Ocean & Mushroom Fields
             if (c < -0.455) {
                 if (c < -0.72) {
-                    double r = this.ridge.getValue(wx, 0.0, wz);
+                    double r = this.ridge.get(wx, 0.0, wz);
                     if (r > 0.62) {
                         heights[idx] = 0.25f;
                         waterFlags[idx] = false;
@@ -616,8 +617,8 @@ public final class ClientSeedStructureLocator {
                 return 0xFF246096;                // Ocean
             }
 
-            double e = this.erosion.getValue(wx, 0.0, wz);
-            double r = this.ridge.getValue(wx, 0.0, wz);
+            double e = this.erosion.get(wx, 0.0, wz);
+            double r = this.ridge.get(wx, 0.0, wz);
             double pv = 1.0 - Math.abs(3.0 * Math.abs(r) - 2.0);
             float elevation = (float) (0.20 + Math.max(0.0, c + 0.19) * 0.55 - e * 0.42 + pv * 0.25);
             heights[idx] = elevation;
@@ -649,7 +650,7 @@ public final class ClientSeedStructureLocator {
                 return t > 0.22 ? 0xFF566B3F : 0xFF4C6442;
             }
 
-            double v = this.vegetation.getValue(wx, 0.0, wz);
+            double v = this.vegetation.get(wx, 0.0, wz);
 
             // Hot Biomes: Desert & Badlands
             if (t > 0.55) {

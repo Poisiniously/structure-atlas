@@ -16,7 +16,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvents;
-import org.lwjgl.glfw.GLFW;
 
 public final class StructureAtlasClient implements ClientModInitializer {
     public static final KeyMapping.Category KEY_CATEGORY =
@@ -30,7 +29,6 @@ public final class StructureAtlasClient implements ClientModInitializer {
     private static long suppressXaeroUntilNanos = 0L;
     private static boolean wasOpenKeyDownLastTick = false;
     private static boolean redirectingFromXaero = false;
-    private static long cachedWindowHandle = 0L;
 
     public static void setActiveMapScreen(StructureMapScreen screen) {
         activeMapScreen = screen;
@@ -50,8 +48,8 @@ public final class StructureAtlasClient implements ClientModInitializer {
         // Register default keybind: Shift + M
         openMapKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.structureatlas.open_map",
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_M,
+            InputConstants.Type.KEYBOARD,
+            InputConstants.KEY_M,
             KEY_CATEGORY
         ));
 
@@ -140,7 +138,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
             }
         });
 
-        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 26.2)");
+        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 26.3)");
     }
 
     private static void openStructureMap(Minecraft client) {
@@ -230,36 +228,11 @@ public final class StructureAtlasClient implements ClientModInitializer {
         if (openMapKey.isDown()) return true;
         try {
             InputConstants.Key boundKey = InputConstants.getKey(openMapKey.saveString());
-            if (boundKey.getType() == InputConstants.Type.KEYSYM && boundKey.getValue() > 0) {
-                long handle = resolveWindowHandle(client);
-                if (handle != 0L) {
-                    return GLFW.glfwGetKey(handle, boundKey.getValue()) == GLFW.GLFW_PRESS;
-                }
+            if (boundKey.getType() == InputConstants.Type.KEYBOARD && boundKey.getValue() > 0) {
+                return InputConstants.isKeyDown(boundKey.getValue());
             }
         } catch (Throwable ignored) {
         }
         return false;
-    }
-
-    private static long resolveWindowHandle(Minecraft client) {
-        if (cachedWindowHandle != 0L) {
-            return cachedWindowHandle;
-        }
-        try {
-            Object window = client.getWindow();
-            if (window == null) return 0L;
-            for (String methodName : new String[] { "handle", "getWindow" }) {
-                try {
-                    Object res = window.getClass().getMethod(methodName).invoke(window);
-                    if (res instanceof Long handle && handle != 0L) {
-                        cachedWindowHandle = handle;
-                        return handle;
-                    }
-                } catch (NoSuchMethodException ignored) {
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return 0L;
     }
 }
