@@ -8,11 +8,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Maps every world structure strictly to built-in Vanilla Minecraft ItemStack icons
- * rendered via GuiGraphicsExtractor.item(...).
+ * rendered via GuiGraphics.renderItem(...).
  *
- * Using native Vanilla ItemStacks avoids broken map_decorations atlas paths in 26.2
- * (so Ocean Monument, Trial Chambers, Woodland Mansion, Villages, etc. ALWAYS render
- * crisply) and automatically inherits any installed resource pack.
+ * Using native Vanilla ItemStacks ensures Ocean Monument, Trial Chambers, Woodland Mansion,
+ * Villages, etc. ALWAYS render crisply and automatically inherit any installed resource pack.
  */
 public final class VanillaStructureIcons {
     private static final Map<String, ItemStack> ICON_CACHE = new ConcurrentHashMap<>();

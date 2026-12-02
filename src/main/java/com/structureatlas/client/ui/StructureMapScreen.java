@@ -6,14 +6,11 @@ import com.structureatlas.client.sync.LootSyncManager;
 import com.structureatlas.client.world.ClientSeedStructureLocator;
 import com.structureatlas.client.world.StructureEntry;
 import com.structureatlas.config.StructureAtlasConfig;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -27,7 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 26.2.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.1.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
@@ -587,11 +584,10 @@ public final class StructureMapScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         // Draw standard Minecraft screen dim/blur first, then our vanilla 9-slice popup panel
-        super.extractBackground(graphics, mouseX, mouseY, delta);
+        super.renderBackground(graphics, mouseX, mouseY, delta);
         graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.POPUP_BG_SPRITE,
             this.panelLeft,
             this.panelTop,
@@ -601,20 +597,19 @@ public final class StructureMapScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         // 1. Render background (screen dim + popup panel) and all vanilla widgets first
-        super.extractRenderState(graphics, mouseX, mouseY, delta);
+        super.render(graphics, mouseX, mouseY, delta);
 
         // 2. Vanilla header icon + title text adapted to pack luminance
         graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.CARTOGRAPHY_MAP_SPRITE,
             this.panelLeft + 10,
             this.panelTop + 8,
             14,
             14
         );
-        graphics.text(
+        graphics.drawString(
             this.font,
             this.title,
             this.panelLeft + 28,
@@ -625,7 +620,6 @@ public final class StructureMapScreen extends Screen {
 
         // Vanilla search icon beside Search EditBox
         graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.SEARCH_ICON_SPRITE,
             this.panelLeft + this.panelW - 196,
             this.panelTop + 9,
@@ -634,7 +628,7 @@ public final class StructureMapScreen extends Screen {
         );
 
         // Seed label on Row 2
-        graphics.text(
+        graphics.drawString(
             this.font,
             Component.translatable("screen.structureatlas.seed_label"),
             this.panelLeft + 12,
@@ -666,7 +660,6 @@ public final class StructureMapScreen extends Screen {
             VanillaUiTheme.mapBackdropColor()
         );
         graphics.blit(
-            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.HEADER_SEPARATOR,
             this.mapLeft,
             this.mapTop - 2,
@@ -678,7 +671,6 @@ public final class StructureMapScreen extends Screen {
             2
         );
         graphics.blit(
-            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.FOOTER_SEPARATOR,
             this.mapLeft,
             this.mapTop + this.mapH,
@@ -698,7 +690,7 @@ public final class StructureMapScreen extends Screen {
 
         // 5. Status / selected / hovered structure line using vanilla-adapted ink
         String infoLine = buildInfoLine();
-        graphics.text(
+        graphics.drawString(
             this.font,
             infoLine,
             this.panelLeft + 10,
@@ -713,13 +705,12 @@ public final class StructureMapScreen extends Screen {
         }
     }
 
-    private void renderFilterPanel(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    private void renderFilterPanel(GuiGraphics graphics, int mouseX, int mouseY) {
         StructureAtlasConfig cfg = StructureAtlasConfig.get();
         String onText = Component.translatable("screen.structureatlas.toggle_on").getString();
         String offText = Component.translatable("screen.structureatlas.toggle_off").getString();
 
         graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.POPUP_BG_SPRITE,
             this.filterLeft,
             this.filterTop,
@@ -728,7 +719,7 @@ public final class StructureMapScreen extends Screen {
         );
 
         // Header + All / None compact toggles
-        graphics.text(
+        graphics.drawString(
             this.font,
             Component.translatable("screen.structureatlas.filter"),
             this.filterLeft + 8,
@@ -740,26 +731,25 @@ public final class StructureMapScreen extends Screen {
         int allX = this.filterLeft + FILTER_PANEL_W - 66;
         int noneX = this.filterLeft + FILTER_PANEL_W - 36;
         int btnY = this.filterTop + 5;
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, VanillaUiTheme.SLOT_FRAME_SPRITE, allX, btnY, 26, 13);
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, VanillaUiTheme.SLOT_FRAME_SPRITE, noneX, btnY, 30, 13);
-        graphics.text(this.font, Component.translatable("screen.structureatlas.filter_all"), allX + 6, btnY + 3, VanillaUiTheme.titleTextColor(), false);
-        graphics.text(this.font, Component.translatable("screen.structureatlas.filter_none"), noneX + 4, btnY + 3, VanillaUiTheme.titleTextColor(), false);
+        graphics.blitSprite(VanillaUiTheme.SLOT_FRAME_SPRITE, allX, btnY, 26, 13);
+        graphics.blitSprite(VanillaUiTheme.SLOT_FRAME_SPRITE, noneX, btnY, 30, 13);
+        graphics.drawString(this.font, Component.translatable("screen.structureatlas.filter_all"), allX + 6, btnY + 3, VanillaUiTheme.titleTextColor(), false);
+        graphics.drawString(this.font, Component.translatable("screen.structureatlas.filter_none"), noneX + 4, btnY + 3, VanillaUiTheme.titleTextColor(), false);
 
         // Hide Looted quick toggle bar
         int hideRowY = this.filterTop + 21;
         boolean hideLooted = cfg.hideLootedStructures;
         graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.SLOT_FRAME_SPRITE,
             this.filterLeft + 6,
             hideRowY,
             FILTER_PANEL_W - 12,
             15
         );
-        graphics.text(this.font, Component.translatable("screen.structureatlas.hide_looted"), this.filterLeft + 12, hideRowY + 4, VanillaUiTheme.titleTextColor(), false);
+        graphics.drawString(this.font, Component.translatable("screen.structureatlas.hide_looted"), this.filterLeft + 12, hideRowY + 4, VanillaUiTheme.titleTextColor(), false);
         String hideBadge = hideLooted ? onText : offText;
         int hideBadgeW = this.font.width(hideBadge);
-        graphics.text(
+        graphics.drawString(
             this.font,
             hideBadge,
             this.filterLeft + FILTER_PANEL_W - 12 - hideBadgeW,
@@ -772,17 +762,16 @@ public final class StructureMapScreen extends Screen {
         int shareRowY = this.filterTop + 38;
         boolean shareLooted = cfg.shareLootedToServer;
         graphics.blitSprite(
-            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.SLOT_FRAME_SPRITE,
             this.filterLeft + 6,
             shareRowY,
             FILTER_PANEL_W - 12,
             15
         );
-        graphics.text(this.font, Component.translatable("screen.structureatlas.share_looted"), this.filterLeft + 12, shareRowY + 4, VanillaUiTheme.titleTextColor(), false);
+        graphics.drawString(this.font, Component.translatable("screen.structureatlas.share_looted"), this.filterLeft + 12, shareRowY + 4, VanillaUiTheme.titleTextColor(), false);
         String shareBadge = shareLooted ? onText : offText;
         int shareBadgeW = this.font.width(shareBadge);
-        graphics.text(
+        graphics.drawString(
             this.font,
             shareBadge,
             this.filterLeft + FILTER_PANEL_W - 12 - shareBadgeW,
@@ -831,12 +820,12 @@ public final class StructureMapScreen extends Screen {
             drawScaledItem(graphics, VanillaStructureIcons.resolveItem(opt.iconRegistryId()), iconX + 7, iconY + 7, 0.75f);
 
             int labelColor = enabled ? VanillaUiTheme.titleTextColor() : VanillaUiTheme.mutedTextColor();
-            graphics.text(this.font, opt.label(), iconX + 18, rowY + 5, labelColor, false);
+            graphics.drawString(this.font, opt.label(), iconX + 18, rowY + 5, labelColor, false);
 
             String badge = enabled ? onText : offText;
             int badgeColor = enabled ? 0xFF34D399 : VanillaUiTheme.mutedTextColor();
             int badgeW = this.font.width(badge);
-            graphics.text(
+            graphics.drawString(
                 this.font,
                 badge,
                 this.filterLeft + FILTER_PANEL_W - 15 - badgeW,
@@ -850,20 +839,20 @@ public final class StructureMapScreen extends Screen {
         // Official Vanilla scrollbar when list exceeds visible area
         if (maxScroll > 0) {
             int barX = this.filterLeft + FILTER_PANEL_W - 10;
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, VanillaUiTheme.SCROLLER_BG_SPRITE, barX, listTop, 6, listH);
+            graphics.blitSprite(VanillaUiTheme.SCROLLER_BG_SPRITE, barX, listTop, 6, listH);
             int thumbH = Math.max(16, (int) ((double) visibleRows / this.filterOptions.size() * listH));
             int thumbY = listTop + (int) ((double) this.filterScrollOffset / maxScroll * (listH - thumbH));
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, VanillaUiTheme.SCROLLER_SPRITE, barX, thumbY, 6, thumbH);
+            graphics.blitSprite(VanillaUiTheme.SCROLLER_SPRITE, barX, thumbY, 6, thumbH);
         }
     }
 
-    private void drawScaledItem(GuiGraphicsExtractor graphics, net.minecraft.world.item.ItemStack stack, int centerX, int centerY, float scale) {
+    private void drawScaledItem(GuiGraphics graphics, net.minecraft.world.item.ItemStack stack, int centerX, int centerY, float scale) {
         float half = 8.0f * scale;
-        graphics.pose().pushMatrix();
-        graphics.pose().translate(centerX - half, centerY - half);
-        graphics.pose().scale(scale, scale);
-        graphics.item(stack, 0, 0);
-        graphics.pose().popMatrix();
+        graphics.pose().pushPose();
+        graphics.pose().translate(centerX - half, centerY - half, 0.0f);
+        graphics.pose().scale(scale, scale, 1.0f);
+        graphics.renderItem(stack, 0, 0);
+        graphics.pose().popPose();
     }
 
     private String formatEntryStatus(StructureEntry entry) {
@@ -905,7 +894,7 @@ public final class StructureMapScreen extends Screen {
         return (int) Math.round(Math.hypot(dx, dz));
     }
 
-    private void renderBiomeTerrainBackground(GuiGraphicsExtractor graphics, double playerX, double playerZ) {
+    private void renderBiomeTerrainBackground(GuiGraphics graphics, double playerX, double playerZ) {
         // Ultra-crisp 2px cartographic tiles when settled, 5px while actively dragging for 60+ FPS
         int tilePx = this.dragging ? 5 : 2;
         int cols = (this.mapW + tilePx - 1) / tilePx;
@@ -1011,7 +1000,7 @@ public final class StructureMapScreen extends Screen {
         }
     }
 
-    private void drawPlayerMarker(GuiGraphicsExtractor graphics, int px, int pz, float yawDeg) {
+    private void drawPlayerMarker(GuiGraphics graphics, int px, int pz, float yawDeg) {
         // Sleek directional player marker with soft cyan halo + black outline
         graphics.fill(px - 4, pz - 4, px + 5, pz + 5, 0x5522D3EE);
         graphics.fill(px - 3, pz - 3, px + 4, pz + 4, 0xFF0A0D12);
@@ -1026,14 +1015,14 @@ public final class StructureMapScreen extends Screen {
         graphics.fill(tipX, tipZ, tipX + 1, tipZ + 1, 0xFFFDE047);
     }
 
-    private void drawWaypointBadge(GuiGraphicsExtractor graphics, int bx, int by) {
+    private void drawWaypointBadge(GuiGraphics graphics, int bx, int by) {
         // Crisp 5x5 gold/red waypoint indicator badge on active Xaero waypoints
         graphics.fill(bx - 1, by - 1, bx + 4, by + 4, 0xFF0A0D12);
         graphics.fill(bx, by, bx + 3, by + 3, 0xFFEF4444);
         graphics.fill(bx + 1, by + 1, bx + 2, by + 2, 0xFFFDE047);
     }
 
-    private void drawLootedBadge(GuiGraphicsExtractor graphics, int bx, int by) {
+    private void drawLootedBadge(GuiGraphics graphics, int bx, int by) {
         // Compact 6x6 emerald checkmark badge indicating a looted structure
         graphics.fill(bx, by, bx + 6, by + 6, 0xFF052E16);
         graphics.fill(bx + 1, by + 1, bx + 5, by + 5, 0xFF22C55E);
@@ -1043,7 +1032,7 @@ public final class StructureMapScreen extends Screen {
         graphics.fill(bx + 4, by + 2, bx + 5, by + 3, 0xFFFFFFFF);
     }
 
-    private void drawPinFrame(GuiGraphicsExtractor graphics, int x0, int y0, int size, int borderColor, int fillColor) {
+    private void drawPinFrame(GuiGraphics graphics, int x0, int y0, int size, int borderColor, int fillColor) {
         int x1 = x0 + size;
         int y1 = y0 + size;
         // Soft drop shadow beneath badge
@@ -1055,7 +1044,7 @@ public final class StructureMapScreen extends Screen {
         graphics.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fillColor);
     }
 
-    private void drawMapHudOverlays(GuiGraphicsExtractor graphics, int mouseX, int mouseY, double playerX, double playerZ, int visiblePinCount) {
+    private void drawMapHudOverlays(GuiGraphics graphics, int mouseX, int mouseY, double playerX, double playerZ, int visiblePinCount) {
         int centerX = this.mapLeft + this.mapW / 2;
         int centerY = this.mapTop + this.mapH / 2;
 
@@ -1087,7 +1076,7 @@ public final class StructureMapScreen extends Screen {
         int pillX = this.mapLeft + 5;
         int pillY = this.mapTop + this.mapH - 16;
         graphics.fill(pillX, pillY, pillX + pillW, pillY + 12, 0xAA0B0F15);
-        graphics.text(this.font, coordLabel, pillX + 4, pillY + 2, 0xFFE5E7EB, false);
+        graphics.drawString(this.font, coordLabel, pillX + 4, pillY + 2, 0xFFE5E7EB, false);
 
         // Dynamic cartographic scale bar right beside the coordinate pill
         int[] niceBlocks = new int[] { 64, 128, 256, 500, 1000, 2000, 5000, 10000, 20000 };
@@ -1112,7 +1101,7 @@ public final class StructureMapScreen extends Screen {
             graphics.fill(lineX, lineY, lineX + barPx, lineY + 1, 0xFFE5E7EB);
             graphics.fill(lineX, lineY - 2, lineX + 1, lineY + 1, 0xFFE5E7EB);
             graphics.fill(lineX + barPx - 1, lineY - 2, lineX + barPx, lineY + 1, 0xFFE5E7EB);
-            graphics.text(this.font, scaleLabel, lineX + 2, pillY + 1, 0xFFCBD5E1, false);
+            graphics.drawString(this.font, scaleLabel, lineX + 2, pillY + 1, 0xFFCBD5E1, false);
         }
 
         // Bottom-right: compact visible structure count pill
@@ -1121,18 +1110,18 @@ public final class StructureMapScreen extends Screen {
             int cw = this.font.width(countLabel) + 8;
             int cx = this.mapLeft + this.mapW - cw - 5;
             graphics.fill(cx, pillY, cx + cw, pillY + 12, 0xAA0B0F15);
-            graphics.text(this.font, countLabel, cx + 4, pillY + 2, 0xFFCBD5E1, false);
+            graphics.drawString(this.font, countLabel, cx + 4, pillY + 2, 0xFFCBD5E1, false);
         }
     }
 
-    private void drawCompassTag(GuiGraphicsExtractor graphics, String letter, int centerX, int y, int color) {
+    private void drawCompassTag(GuiGraphics graphics, String letter, int centerX, int y, int color) {
         int w = this.font.width(letter) + 4;
         int x0 = centerX - w / 2;
         graphics.fill(x0, y, x0 + w, y + 10, 0x990B0F15);
-        graphics.text(this.font, letter, x0 + 2, y + 1, color, false);
+        graphics.drawString(this.font, letter, x0 + 2, y + 1, color, false);
     }
 
-    private void drawHoverTooltipCard(GuiGraphicsExtractor graphics, StructureEntry entry, int anchorX, int anchorY) {
+    private void drawHoverTooltipCard(GuiGraphics graphics, StructureEntry entry, int anchorX, int anchorY) {
         int dist = distanceBlocks(entry);
         String titleLine = entry.displayName();
         String coordLine = String.format("X %d, Y %d, Z %d  (%dm)", entry.x(), entry.y(), entry.z(), dist);
@@ -1168,14 +1157,14 @@ public final class StructureMapScreen extends Screen {
         int border = looted ? 0xFF22C55E : 0xFFE5C158;
         graphics.fill(tx - 1, ty - 1, tx + boxW + 1, ty + boxH + 1, border);
         graphics.fill(tx, ty, tx + boxW, ty + boxH, 0xEE0D1117);
-        graphics.text(this.font, titleLine, tx + 6, ty + 4, 0xFFFFFFFF, false);
-        graphics.text(this.font, coordLine, tx + 6, ty + 14, 0xFFCBD5E1, false);
+        graphics.drawString(this.font, titleLine, tx + 6, ty + 4, 0xFFFFFFFF, false);
+        graphics.drawString(this.font, coordLine, tx + 6, ty + 14, 0xFFCBD5E1, false);
         if (!lootLine.isEmpty()) {
-            graphics.text(this.font, lootLine, tx + 6, ty + 24, 0xFF4ADE80, false);
+            graphics.drawString(this.font, lootLine, tx + 6, ty + 24, 0xFF4ADE80, false);
         }
     }
 
-    private void renderMapContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    private void renderMapContents(GuiGraphics graphics, int mouseX, int mouseY) {
         if (this.minecraft == null || this.minecraft.player == null) return;
         double playerX = this.minecraft.player.getX();
         double playerZ = this.minecraft.player.getZ();
@@ -1187,7 +1176,6 @@ public final class StructureMapScreen extends Screen {
             renderBiomeTerrainBackground(graphics, playerX, playerZ);
         } else {
             graphics.blit(
-                RenderPipelines.GUI_TEXTURED,
                 VanillaUiTheme.MENU_LIST_BACKGROUND,
                 this.mapLeft,
                 this.mapTop,
@@ -1235,8 +1223,8 @@ public final class StructureMapScreen extends Screen {
                 (int) Math.floor(playerX), (int) Math.floor(playerZ), this.dimensionId);
             int msgW = this.font.width(msg);
             int subW = this.font.width(sub);
-            graphics.text(this.font, msg, centerX - msgW / 2, centerY - 22, 0xFFE4E7EC, true);
-            graphics.text(this.font, sub, centerX - subW / 2, centerY + 14, 0xFFA4ACB8, true);
+            graphics.drawString(this.font, msg, centerX - msgW / 2, centerY - 22, 0xFFE4E7EC, true);
+            graphics.drawString(this.font, sub, centerX - subW / 2, centerY + 14, 0xFFA4ACB8, true);
             drawMapHudOverlays(graphics, mouseX, mouseY, playerX, playerZ, 0);
             return;
         }
@@ -1328,25 +1316,22 @@ public final class StructureMapScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (this.seedBox != null && this.seedBox.isFocused()
-            && (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER)) {
+            && (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
             applySeedInput();
             return true;
         }
-        return super.keyPressed(event);
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        double mouseX = event.x();
-        double mouseY = event.y();
-
-        if (event.button() == 0 && this.filterPanelOpen && isInsideFilterPanel(mouseX, mouseY)) {
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && this.filterPanelOpen && isInsideFilterPanel(mouseX, mouseY)) {
             return handleFilterPanelClick(mouseX, mouseY);
         }
 
-        if (event.button() == 0 && isInsideMap(mouseX, mouseY) && this.minecraft != null && this.minecraft.player != null) {
+        if (button == 0 && isInsideMap(mouseX, mouseY) && this.minecraft != null && this.minecraft.player != null) {
             if (this.hasActiveSeed) {
                 double playerX = this.minecraft.player.getX();
                 double playerZ = this.minecraft.player.getZ();
@@ -1383,7 +1368,7 @@ public final class StructureMapScreen extends Screen {
             this.dragging = true;
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     private boolean handleFilterPanelClick(double mouseX, double mouseY) {
@@ -1461,23 +1446,23 @@ public final class StructureMapScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
-        if (this.dragging && event.button() == 0) {
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (this.dragging && button == 0) {
             this.panX += dragX;
             this.panZ += dragY;
             return true;
         }
-        return super.mouseDragged(event, dragX, dragY);
+        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
         boolean wasDragging = this.dragging;
         this.dragging = false;
         if (wasDragging && this.hasActiveSeed) {
             ensureStructuresCoverViewport(false);
         }
-        return super.mouseReleased(event);
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override

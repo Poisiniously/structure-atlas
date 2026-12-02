@@ -112,32 +112,12 @@ public final class XaeroWaypointBridge {
     private static void notifyPlayer(Minecraft client, String message) {
         if (client.gui == null) return;
         Component text = Component.literal(message);
-        try {
-            Object hud = resolveHudTarget(client.gui);
-            hud.getClass().getMethod("setOverlayMessage", Component.class, boolean.class)
-                .invoke(hud, text, false);
-        } catch (Throwable ignored) {
-            addClientChatMessage(client, text);
-        }
+        client.gui.setOverlayMessage(text, false);
     }
 
     private static boolean addClientChatMessage(Minecraft client, Component text) {
         if (client.gui == null) return false;
-        try {
-            Object hud = resolveHudTarget(client.gui);
-            Object chat = hud.getClass().getMethod("getChat").invoke(hud);
-            chat.getClass().getMethod("addMessage", Component.class).invoke(chat, text);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
-
-    private static Object resolveHudTarget(Object gui) {
-        try {
-            return gui.getClass().getField("hud").get(gui);
-        } catch (Throwable ignored) {
-            return gui;
-        }
+        client.gui.getChat().addMessage(text);
+        return true;
     }
 }

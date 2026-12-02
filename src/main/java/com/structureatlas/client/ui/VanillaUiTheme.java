@@ -3,7 +3,7 @@ package com.structureatlas.client.ui;
 import com.structureatlas.StructureAtlasMod;
 import com.structureatlas.config.StructureAtlasConfig;
 import com.mojang.blaze3d.platform.NativeImage;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 
@@ -23,31 +23,31 @@ public final class VanillaUiTheme {
     private VanillaUiTheme() {}
 
     // Official Vanilla GUI sprites (blitSprite)
-    public static final Identifier POPUP_BG_SPRITE =
-        Identifier.withDefaultNamespace("popup/background");
-    public static final Identifier SLOT_FRAME_SPRITE =
-        Identifier.withDefaultNamespace("widget/slot_frame");
-    public static final Identifier SCROLLER_SPRITE =
-        Identifier.withDefaultNamespace("widget/scroller");
-    public static final Identifier SCROLLER_BG_SPRITE =
-        Identifier.withDefaultNamespace("widget/scroller_background");
-    public static final Identifier SEARCH_ICON_SPRITE =
-        Identifier.withDefaultNamespace("icon/search");
-    public static final Identifier CARTOGRAPHY_MAP_SPRITE =
-        Identifier.withDefaultNamespace("container/cartography_table/map");
+    public static final ResourceLocation POPUP_BG_SPRITE =
+        ResourceLocation.withDefaultNamespace("popup/background");
+    public static final ResourceLocation SLOT_FRAME_SPRITE =
+        ResourceLocation.withDefaultNamespace("widget/slot_frame");
+    public static final ResourceLocation SCROLLER_SPRITE =
+        ResourceLocation.withDefaultNamespace("widget/scroller");
+    public static final ResourceLocation SCROLLER_BG_SPRITE =
+        ResourceLocation.withDefaultNamespace("widget/scroller_background");
+    public static final ResourceLocation SEARCH_ICON_SPRITE =
+        ResourceLocation.withDefaultNamespace("icon/search");
+    public static final ResourceLocation CARTOGRAPHY_MAP_SPRITE =
+        ResourceLocation.withDefaultNamespace("container/cartography_table/map");
 
     // Official Vanilla GUI textures (blit)
-    public static final Identifier MENU_LIST_BACKGROUND =
-        Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
-    public static final Identifier HEADER_SEPARATOR =
-        Identifier.withDefaultNamespace("textures/gui/header_separator.png");
-    public static final Identifier FOOTER_SEPARATOR =
-        Identifier.withDefaultNamespace("textures/gui/footer_separator.png");
+    public static final ResourceLocation MENU_LIST_BACKGROUND =
+        ResourceLocation.withDefaultNamespace("textures/gui/menu_list_background.png");
+    public static final ResourceLocation HEADER_SEPARATOR =
+        ResourceLocation.withDefaultNamespace("textures/gui/header_separator.png");
+    public static final ResourceLocation FOOTER_SEPARATOR =
+        ResourceLocation.withDefaultNamespace("textures/gui/footer_separator.png");
 
-    private static final Identifier PROBE_TEXTURE =
-        Identifier.withDefaultNamespace("textures/gui/sprites/popup/background.png");
-    private static final Identifier FALLBACK_PROBE_TEXTURE =
-        Identifier.withDefaultNamespace("textures/gui/container/generic_54.png");
+    private static final ResourceLocation PROBE_TEXTURE =
+        ResourceLocation.withDefaultNamespace("textures/gui/sprites/popup/background.png");
+    private static final ResourceLocation FALLBACK_PROBE_TEXTURE =
+        ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
 
     private static boolean darkPackDetected = false;
 
@@ -102,10 +102,11 @@ public final class VanillaUiTheme {
         try (InputStream in = res.get().open(); NativeImage image = NativeImage.read(in)) {
             int cx = image.getWidth() / 2;
             int cy = image.getHeight() / 2;
-            int argb = image.getPixel(cx, cy);
-            int r = (argb >> 16) & 0xFF;
-            int g = (argb >> 8) & 0xFF;
-            int b = argb & 0xFF;
+            // NativeImage#getPixelRGBA returns packed ABGR (0xAABBGGRR) in 1.21.1
+            int abgr = image.getPixelRGBA(cx, cy);
+            int r = abgr & 0xFF;
+            int g = (abgr >> 8) & 0xFF;
+            int b = (abgr >> 16) & 0xFF;
             double luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
             return luminance < 0.42;
         } catch (Exception e) {

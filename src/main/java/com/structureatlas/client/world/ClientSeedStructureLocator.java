@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * 100% client-side seed-based structure locator for Minecraft 26.2.
+ * 100% client-side seed-based structure locator for Minecraft 1.21.1.
  *
  * Uses Vanilla Minecraft's exact RandomSpreadStructurePlacement salts, spacing,
  * separation, spread types, Stronghold concentric rings, and official Overworld

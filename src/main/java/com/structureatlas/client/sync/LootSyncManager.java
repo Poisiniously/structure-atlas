@@ -199,16 +199,11 @@ public final class LootSyncManager {
         return tag.equals(lastBroadcastPayload) && (System.nanoTime() - lastBroadcastNanos) < 5_000_000_000L;
     }
 
-    private static String extractSenderName(Object profile, String rawText) {
+    private static String extractSenderName(com.mojang.authlib.GameProfile profile, String rawText) {
         if (profile != null) {
-            for (String methodName : new String[] { "name", "getName" }) {
-                try {
-                    Object res = profile.getClass().getMethod(methodName).invoke(profile);
-                    if (res instanceof String s && !s.isBlank()) {
-                        return s;
-                    }
-                } catch (Throwable ignored) {
-                }
+            String name = profile.getName();
+            if (name != null && !name.isBlank()) {
+                return name;
             }
         }
         if (rawText != null) {

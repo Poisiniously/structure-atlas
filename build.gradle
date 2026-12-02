@@ -1,5 +1,5 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version "${fabric_loom_version}"
+    id 'fabric-loom' version "${fabric_loom_version}"
     id 'maven-publish'
 }
 
@@ -22,11 +22,10 @@ repositories {
 }
 
 dependencies {
-    // Minecraft 26.2 ships unobfuscated with Mojang names natively.
-    // Standard 'implementation' replaces legacy remapping configurations.
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    implementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
 
 processResources {
@@ -44,15 +43,15 @@ processResources {
 }
 
 java {
-    // Minecraft 26.2 strictly requires Java 25
+    // Minecraft 1.21.1 requires Java 21
     toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
+        languageVersion = JavaLanguageVersion.of(21)
     }
     withSourcesJar()
 }
 
 tasks.withType(JavaCompile).configureEach {
-    it.options.release = 25
+    it.options.release = 21
     it.options.encoding = "UTF-8"
 }
 

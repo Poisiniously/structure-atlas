@@ -8,19 +8,19 @@ import com.structureatlas.config.StructureAtlasConfig;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.sounds.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
 public final class StructureAtlasClient implements ClientModInitializer {
-    public static final KeyMapping.Category KEY_CATEGORY =
-        KeyMapping.Category.register(StructureAtlasMod.id("controls"));
+    public static final String KEY_CATEGORY = "key.category.structureatlas.controls";
 
     private static final long XAERO_SUPPRESS_WINDOW_NANOS = 650_000_000L;
 
@@ -30,7 +30,6 @@ public final class StructureAtlasClient implements ClientModInitializer {
     private static long suppressXaeroUntilNanos = 0L;
     private static boolean wasOpenKeyDownLastTick = false;
     private static boolean redirectingFromXaero = false;
-    private static long cachedWindowHandle = 0L;
 
     public static void setActiveMapScreen(StructureMapScreen screen) {
         activeMapScreen = screen;
@@ -48,7 +47,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
         LootSyncManager.register();
 
         // Register default keybind: Shift + M
-        openMapKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+        openMapKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
             "key.structureatlas.open_map",
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_M,
@@ -74,7 +73,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
             long now = System.nanoTime();
             boolean withinGraceWindow = now < suppressXaeroUntilNanos;
             boolean shiftComboActive = StructureAtlasConfig.get().requireShiftModifier
-                && client.hasShiftDown()
+                && Screen.hasShiftDown()
                 && (isOpenKeyHeld(client) || openMapKey.isDown() || wasOpenKeyDownLastTick);
 
             if (withinGraceWindow || shiftComboActive) {
@@ -83,11 +82,11 @@ public final class StructureAtlasClient implements ClientModInitializer {
                 redirectingFromXaero = true;
                 try {
                     if (activeMapScreen != null) {
-                        client.gui.setScreen(activeMapScreen);
+                        client.setScreen(activeMapScreen);
                     } else if (client.player != null) {
                         openStructureMap(client);
                     } else {
-                        client.gui.setScreen(null);
+                        client.setScreen(null);
                     }
                 } finally {
                     redirectingFromXaero = false;
@@ -103,7 +102,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
             }
 
             boolean requireShift = StructureAtlasConfig.get().requireShiftModifier;
-            boolean shiftDown = client.hasShiftDown();
+            boolean shiftDown = Screen.hasShiftDown();
             boolean keyHeld = isOpenKeyHeld(client);
             boolean risingEdge = keyHeld && !wasOpenKeyDownLastTick;
             wasOpenKeyDownLastTick = keyHeld;
@@ -135,26 +134,26 @@ public final class StructureAtlasClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
             boolean requireShift = StructureAtlasConfig.get().requireShiftModifier;
-            if (System.nanoTime() < suppressXaeroUntilNanos || (requireShift && client.hasShiftDown())) {
+            if (System.nanoTime() < suppressXaeroUntilNanos || (requireShift && Screen.hasShiftDown())) {
                 suppressConflictingKeyMappings(client);
             }
         });
 
-        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 26.2)");
+        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 1.21.1)");
     }
 
     private static void openStructureMap(Minecraft client) {
         VanillaUiTheme.refresh(client.getResourceManager());
         String worldKey = resolveWorldKey(client);
         String dimensionId = client.level != null
-            ? client.level.dimension().identifier().toString()
+            ? client.level.dimension().location().toString()
             : "minecraft:overworld";
 
         // Play vanilla cartography sound on open
         client.getSoundManager().play(
             SimpleSoundInstance.forUI(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.0f)
         );
-        client.gui.setScreen(new StructureMapScreen(worldKey, dimensionId));
+        client.setScreen(new StructureMapScreen(worldKey, dimensionId));
     }
 
     public static String resolveWorldKey(Minecraft client) {
@@ -170,25 +169,12 @@ public final class StructureAtlasClient implements ClientModInitializer {
     }
 
     private static String resolveSingleplayerWorldName(Minecraft client) {
-        try {
-            Object integratedServer = client.getSingleplayerServer();
-            if (integratedServer == null) {
-                return null;
-            }
-            // Prefer the unique save directory name (LevelStorageAccess#getLevelId) if accessible
-            try {
-                Object worldData = integratedServer.getClass().getMethod("getWorldData").invoke(integratedServer);
-                if (worldData != null) {
-                    Object levelName = worldData.getClass().getMethod("getLevelName").invoke(worldData);
-                    if (levelName instanceof String name && !name.isBlank()) {
-                        return name;
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        } catch (Throwable ignored) {
+        IntegratedServer integratedServer = client.getSingleplayerServer();
+        if (integratedServer == null) {
+            return null;
         }
-        return null;
+        String levelName = integratedServer.getWorldData().getLevelName();
+        return (levelName != null && !levelName.isBlank()) ? levelName : null;
     }
 
     private static boolean isXaeroScreen(Screen screen) {
@@ -231,7 +217,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
         try {
             InputConstants.Key boundKey = InputConstants.getKey(openMapKey.saveString());
             if (boundKey.getType() == InputConstants.Type.KEYSYM && boundKey.getValue() > 0) {
-                long handle = resolveWindowHandle(client);
+                long handle = client.getWindow().getWindow();
                 if (handle != 0L) {
                     return GLFW.glfwGetKey(handle, boundKey.getValue()) == GLFW.GLFW_PRESS;
                 }
@@ -239,27 +225,5 @@ public final class StructureAtlasClient implements ClientModInitializer {
         } catch (Throwable ignored) {
         }
         return false;
-    }
-
-    private static long resolveWindowHandle(Minecraft client) {
-        if (cachedWindowHandle != 0L) {
-            return cachedWindowHandle;
-        }
-        try {
-            Object window = client.getWindow();
-            if (window == null) return 0L;
-            for (String methodName : new String[] { "handle", "getWindow" }) {
-                try {
-                    Object res = window.getClass().getMethod(methodName).invoke(window);
-                    if (res instanceof Long handle && handle != 0L) {
-                        cachedWindowHandle = handle;
-                        return handle;
-                    }
-                } catch (NoSuchMethodException ignored) {
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-        return 0L;
     }
 }
