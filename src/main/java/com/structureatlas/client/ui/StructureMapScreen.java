@@ -19,17 +19,19 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 26.2.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
- * as looted (shared automatically with other Structure Atlas users on the server), and
+ * as looted (optionally shared with other Structure Atlas users on the server), and
  * create Xaero waypoints or copy coordinates.
  */
 public final class StructureMapScreen extends Screen {
@@ -37,19 +39,43 @@ public final class StructureMapScreen extends Screen {
     private static final int PANEL_MAX_H = 340;
     private static final int FILTER_PANEL_W = 164;
     private static final int FILTER_ROW_H = 17;
+    private static final int FILTER_LIST_TOP_OFFSET = 56;
     private static final double MIN_ZOOM = 0.008;
     private static final double MAX_ZOOM = 1.5;
     private static final int MAX_DYNAMIC_SCAN_CHUNKS = 1024;
 
+    private static final ExecutorService WORKER_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "structure-atlas-worker");
+        t.setDaemon(true);
+        return t;
+    });
+
     private record FilterOption(String key, String label, String iconRegistryId) {}
+
+    private record TerrainSnapshot(
+        int[] colors,
+        int cols,
+        int rows,
+        int tilePx,
+        long seed,
+        String dim,
+        int mapW,
+        int mapH,
+        int originX,
+        int originZ,
+        long zoomBits
+    ) {}
 
     private final String worldKey;
     private final String dimensionId;
     private final List<FilterOption> filterOptions;
-    private List<StructureEntry> structures = new ArrayList<>();
+    private volatile List<StructureEntry> structures = List.of();
     private final Set<String> activeWaypointIds = new HashSet<>();
     private StructureEntry selected;
     private StructureEntry hovered;
+
+    private final AtomicInteger scanGeneration = new AtomicInteger(0);
+    private final AtomicInteger terrainGeneration = new AtomicInteger(0);
 
     private boolean hasActiveSeed = false;
     private long activeSeed = 0L;
@@ -79,18 +105,16 @@ public final class StructureMapScreen extends Screen {
     private int filterTop;
     private int filterH;
 
-    // Cached client-side biome map tile buffer (recomputed only when camera/seed changes)
-    private int[] cachedTerrainColors;
-    private int cachedTerrainCols;
-    private int cachedTerrainRows;
-    private int cachedTerrainTilePx = 4;
-    private long cachedTerrainSeed = Long.MIN_VALUE;
-    private String cachedTerrainDim = "";
-    private int cachedTerrainMapW = -1;
-    private int cachedTerrainMapH = -1;
-    private int cachedTerrainOriginX = Integer.MIN_VALUE;
-    private int cachedTerrainOriginZ = Integer.MIN_VALUE;
-    private long cachedTerrainZoomBits = Long.MIN_VALUE;
+    // Cached client-side biome map tile buffer (recomputed asynchronously when camera/seed changes)
+    private volatile TerrainSnapshot cachedTerrain;
+    private int requestedTerrainTilePx = -1;
+    private long requestedTerrainSeed = Long.MIN_VALUE;
+    private String requestedTerrainDim = "";
+    private int requestedTerrainMapW = -1;
+    private int requestedTerrainMapH = -1;
+    private int requestedTerrainOriginX = Integer.MIN_VALUE;
+    private int requestedTerrainOriginZ = Integer.MIN_VALUE;
+    private long requestedTerrainZoomBits = Long.MIN_VALUE;
 
     private EditBox searchBox;
     private EditBox seedBox;
@@ -99,7 +123,7 @@ public final class StructureMapScreen extends Screen {
     private Button xaeroButton;
     private Button lootedButton;
     private Button syncButton;
-    private String statusFeedback = "";
+    private volatile String statusFeedback = "";
 
     public StructureMapScreen(String worldKey, String dimensionId) {
         super(Component.translatable("screen.structureatlas.title"));
@@ -255,12 +279,12 @@ public final class StructureMapScreen extends Screen {
         int footerY = this.panelTop + this.panelH - 28;
 
         this.copyButton = Button.builder(
-            Component.literal("Copy"),
+            Component.translatable("screen.structureatlas.copy_coords"),
             btn -> copySelectedCoordinates()
         ).bounds(this.panelLeft + 10, footerY, 46, 20).build();
 
         this.xaeroButton = Button.builder(
-            Component.literal("Xaero Pin"),
+            Component.translatable("screen.structureatlas.set_xaero_waypoint"),
             btn -> createXaeroWaypoint()
         ).bounds(this.panelLeft + 60, footerY, 68, 20).build();
 
@@ -280,7 +304,11 @@ public final class StructureMapScreen extends Screen {
         )
             .pos(this.panelLeft + 260, footerY + 2)
             .selected(this.temporaryWaypoint)
-            .onValueChange((box, value) -> this.temporaryWaypoint = value)
+            .onValueChange((box, value) -> {
+                this.temporaryWaypoint = value;
+                StructureAtlasConfig.get().temporaryXaeroWaypoints = value;
+                StructureAtlasConfig.save();
+            })
             .build();
 
         Button zoomOutButton = Button.builder(
@@ -340,7 +368,8 @@ public final class StructureMapScreen extends Screen {
         if (enabled == this.filterOptions.size() && !StructureAtlasConfig.get().hideLootedStructures) {
             return Component.translatable("screen.structureatlas.filter");
         }
-        return Component.literal("Filter " + enabled + "/" + this.filterOptions.size());
+        return Component.literal(Component.translatable("screen.structureatlas.filter").getString()
+            + " " + enabled + "/" + this.filterOptions.size());
     }
 
     private void refreshFilterButtonLabel() {
@@ -362,6 +391,8 @@ public final class StructureMapScreen extends Screen {
         this.selected = null;
         this.panX = 0.0;
         this.panZ = 0.0;
+        this.cachedTerrain = null;
+        this.requestedTerrainSeed = Long.MIN_VALUE;
         StructureAtlasConfig.get().setSeedForWorld(this.worldKey, raw);
         ensureStructuresCoverViewport(true);
         updateActionButtons();
@@ -370,15 +401,19 @@ public final class StructureMapScreen extends Screen {
                 SimpleSoundInstance.forUI(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.0f)
             );
         }
-        this.statusFeedback = "Seed applied (" + this.activeSeed + ") - " + countVisibleStructures() + " structures shown";
+        this.statusFeedback = "Seed applied (" + this.activeSeed + ") - scanning...";
     }
 
     private void clearSeedInput() {
+        this.scanGeneration.incrementAndGet();
+        this.terrainGeneration.incrementAndGet();
         this.activeSeedText = "";
         this.activeSeed = 0L;
         this.hasActiveSeed = false;
         this.selected = null;
-        this.structures = new ArrayList<>();
+        this.structures = List.of();
+        this.cachedTerrain = null;
+        this.requestedTerrainSeed = Long.MIN_VALUE;
         this.lastScanRadiusChunks = 0;
         if (this.seedBox != null) {
             this.seedBox.setValue("");
@@ -390,7 +425,8 @@ public final class StructureMapScreen extends Screen {
 
     private void ensureStructuresCoverViewport(boolean force) {
         if (!this.hasActiveSeed || this.minecraft == null || this.minecraft.player == null) {
-            this.structures = new ArrayList<>();
+            this.scanGeneration.incrementAndGet();
+            this.structures = List.of();
             return;
         }
         double playerX = this.minecraft.player.getX();
@@ -416,13 +452,29 @@ public final class StructureMapScreen extends Screen {
         this.lastScanCenterX = viewCenterX;
         this.lastScanCenterZ = viewCenterZ;
         this.lastScanRadiusChunks = targetRadius;
-        this.structures = ClientSeedStructureLocator.locateAround(
-            this.activeSeed,
-            this.dimensionId,
-            viewCenterX,
-            viewCenterZ,
-            targetRadius
-        );
+
+        final long seedSnapshot = this.activeSeed;
+        final String dimSnapshot = this.dimensionId;
+        final int gen = this.scanGeneration.incrementAndGet();
+
+        WORKER_EXECUTOR.execute(() -> {
+            if (this.scanGeneration.get() != gen) {
+                return;
+            }
+            List<StructureEntry> found = ClientSeedStructureLocator.locateAround(
+                seedSnapshot,
+                dimSnapshot,
+                viewCenterX,
+                viewCenterZ,
+                targetRadius
+            );
+            if (this.scanGeneration.get() == gen) {
+                this.structures = List.copyOf(found);
+                if (this.statusFeedback.endsWith("scanning...")) {
+                    this.statusFeedback = "";
+                }
+            }
+        });
     }
 
     private int countVisibleStructures() {
@@ -487,11 +539,16 @@ public final class StructureMapScreen extends Screen {
             playClickSound();
             return;
         }
-        int shared = LootSyncManager.broadcastAllLooted(this.minecraft, this.worldKey);
+        LootSyncManager.SyncResult result = LootSyncManager.broadcastAllLooted(this.minecraft, this.worldKey);
         playClickSound();
-        this.statusFeedback = shared > 0
-            ? "Shared " + shared + " looted structure(s) with server mod users"
-            : "No looted structures to share yet";
+        if (result.sent() <= 0) {
+            this.statusFeedback = "No looted structures to share yet";
+        } else if (result.sent() < result.total()) {
+            this.statusFeedback = "Shared " + result.sent() + "/" + result.total()
+                + " looted structure(s) (anti-spam limit)";
+        } else {
+            this.statusFeedback = "Shared " + result.sent() + " looted structure(s) with server mod users";
+        }
     }
 
     private void copySelectedCoordinates() {
@@ -524,8 +581,8 @@ public final class StructureMapScreen extends Screen {
             );
             this.statusFeedback = "Waypoint added to Xaero's Minimap";
         } else {
-            this.statusFeedback = "Xaero's Minimap not detected (copied coords)";
             copySelectedCoordinates();
+            this.statusFeedback = "Xaero's Minimap not detected (copied coords)";
         }
     }
 
@@ -579,7 +636,7 @@ public final class StructureMapScreen extends Screen {
         // Seed label on Row 2
         graphics.text(
             this.font,
-            "Seed:",
+            Component.translatable("screen.structureatlas.seed_label"),
             this.panelLeft + 12,
             this.panelTop + 31,
             VanillaUiTheme.mutedTextColor(),
@@ -657,6 +714,10 @@ public final class StructureMapScreen extends Screen {
     }
 
     private void renderFilterPanel(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        StructureAtlasConfig cfg = StructureAtlasConfig.get();
+        String onText = Component.translatable("screen.structureatlas.toggle_on").getString();
+        String offText = Component.translatable("screen.structureatlas.toggle_off").getString();
+
         graphics.blitSprite(
             RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.POPUP_BG_SPRITE,
@@ -669,7 +730,7 @@ public final class StructureMapScreen extends Screen {
         // Header + All / None compact toggles
         graphics.text(
             this.font,
-            "Filter",
+            Component.translatable("screen.structureatlas.filter"),
             this.filterLeft + 8,
             this.filterTop + 8,
             VanillaUiTheme.titleTextColor(),
@@ -681,12 +742,12 @@ public final class StructureMapScreen extends Screen {
         int btnY = this.filterTop + 5;
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, VanillaUiTheme.SLOT_FRAME_SPRITE, allX, btnY, 26, 13);
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, VanillaUiTheme.SLOT_FRAME_SPRITE, noneX, btnY, 30, 13);
-        graphics.text(this.font, "All", allX + 6, btnY + 3, VanillaUiTheme.titleTextColor(), false);
-        graphics.text(this.font, "None", noneX + 4, btnY + 3, VanillaUiTheme.titleTextColor(), false);
+        graphics.text(this.font, Component.translatable("screen.structureatlas.filter_all"), allX + 6, btnY + 3, VanillaUiTheme.titleTextColor(), false);
+        graphics.text(this.font, Component.translatable("screen.structureatlas.filter_none"), noneX + 4, btnY + 3, VanillaUiTheme.titleTextColor(), false);
 
         // Hide Looted quick toggle bar
         int hideRowY = this.filterTop + 21;
-        boolean hideLooted = StructureAtlasConfig.get().hideLootedStructures;
+        boolean hideLooted = cfg.hideLootedStructures;
         graphics.blitSprite(
             RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.SLOT_FRAME_SPRITE,
@@ -695,8 +756,8 @@ public final class StructureMapScreen extends Screen {
             FILTER_PANEL_W - 12,
             15
         );
-        graphics.text(this.font, "Hide Looted", this.filterLeft + 12, hideRowY + 4, VanillaUiTheme.titleTextColor(), false);
-        String hideBadge = hideLooted ? "ON" : "OFF";
+        graphics.text(this.font, Component.translatable("screen.structureatlas.hide_looted"), this.filterLeft + 12, hideRowY + 4, VanillaUiTheme.titleTextColor(), false);
+        String hideBadge = hideLooted ? onText : offText;
         int hideBadgeW = this.font.width(hideBadge);
         graphics.text(
             this.font,
@@ -707,7 +768,30 @@ public final class StructureMapScreen extends Screen {
             false
         );
 
-        int listTop = this.filterTop + 39;
+        // Share Looted to Server quick toggle bar (opt-in to avoid public chat leaks)
+        int shareRowY = this.filterTop + 38;
+        boolean shareLooted = cfg.shareLootedToServer;
+        graphics.blitSprite(
+            RenderPipelines.GUI_TEXTURED,
+            VanillaUiTheme.SLOT_FRAME_SPRITE,
+            this.filterLeft + 6,
+            shareRowY,
+            FILTER_PANEL_W - 12,
+            15
+        );
+        graphics.text(this.font, Component.translatable("screen.structureatlas.share_looted"), this.filterLeft + 12, shareRowY + 4, VanillaUiTheme.titleTextColor(), false);
+        String shareBadge = shareLooted ? onText : offText;
+        int shareBadgeW = this.font.width(shareBadge);
+        graphics.text(
+            this.font,
+            shareBadge,
+            this.filterLeft + FILTER_PANEL_W - 12 - shareBadgeW,
+            shareRowY + 4,
+            shareLooted ? 0xFF3E9E4C : VanillaUiTheme.mutedTextColor(),
+            false
+        );
+
+        int listTop = this.filterTop + FILTER_LIST_TOP_OFFSET;
         int listBottom = this.filterTop + this.filterH - 6;
         int listH = Math.max(FILTER_ROW_H, listBottom - listTop);
         int visibleRows = Math.max(1, listH / FILTER_ROW_H);
@@ -720,7 +804,7 @@ public final class StructureMapScreen extends Screen {
             if (idx >= this.filterOptions.size()) break;
             FilterOption opt = this.filterOptions.get(idx);
             int rowY = listTop + i * FILTER_ROW_H;
-            boolean enabled = StructureAtlasConfig.get().isStructureEnabled(opt.key());
+            boolean enabled = cfg.isStructureEnabled(opt.key());
             boolean rowHover = mouseX >= this.filterLeft + 6
                 && mouseX <= this.filterLeft + FILTER_PANEL_W - 12
                 && mouseY >= rowY
@@ -749,7 +833,7 @@ public final class StructureMapScreen extends Screen {
             int labelColor = enabled ? VanillaUiTheme.titleTextColor() : VanillaUiTheme.mutedTextColor();
             graphics.text(this.font, opt.label(), iconX + 18, rowY + 5, labelColor, false);
 
-            String badge = enabled ? "ON" : "OFF";
+            String badge = enabled ? onText : offText;
             int badgeColor = enabled ? 0xFF34D399 : VanillaUiTheme.mutedTextColor();
             int badgeW = this.font.width(badge);
             graphics.text(
@@ -785,9 +869,10 @@ public final class StructureMapScreen extends Screen {
     private String formatEntryStatus(StructureEntry entry) {
         int dist = distanceBlocks(entry);
         String key = LootSyncManager.lootKey(this.dimensionId, entry);
-        boolean looted = StructureAtlasConfig.get().isLooted(this.worldKey, key);
+        StructureAtlasConfig cfg = StructureAtlasConfig.get();
+        boolean looted = cfg.isLooted(this.worldKey, key);
         if (looted) {
-            String by = StructureAtlasConfig.get().getLootedBy(this.worldKey, key);
+            String by = cfg.getLootedBy(this.worldKey, key);
             String tag = (by == null || by.isBlank()) ? " [LOOTED]" : " [LOOTED by " + by + "]";
             return String.format("%s (%d, %d, %d) - %dm%s",
                 entry.displayName(), entry.x(), entry.y(), entry.z(), dist, tag);
@@ -831,57 +916,96 @@ public final class StructureMapScreen extends Screen {
         int originBlockZ = (int) Math.round(playerZ + (this.mapTop - (centerY + this.panZ)) / this.zoom);
         long zoomBits = Double.doubleToLongBits(this.zoom);
 
-        boolean needsRebuild = this.cachedTerrainColors == null
-            || this.cachedTerrainTilePx != tilePx
-            || this.cachedTerrainSeed != this.activeSeed
-            || !this.cachedTerrainDim.equals(this.dimensionId)
-            || this.cachedTerrainMapW != this.mapW
-            || this.cachedTerrainMapH != this.mapH
-            || this.cachedTerrainOriginX != originBlockX
-            || this.cachedTerrainOriginZ != originBlockZ
-            || this.cachedTerrainZoomBits != zoomBits;
+        boolean needsRequest = this.requestedTerrainTilePx != tilePx
+            || this.requestedTerrainSeed != this.activeSeed
+            || !this.requestedTerrainDim.equals(this.dimensionId)
+            || this.requestedTerrainMapW != this.mapW
+            || this.requestedTerrainMapH != this.mapH
+            || this.requestedTerrainOriginX != originBlockX
+            || this.requestedTerrainOriginZ != originBlockZ
+            || this.requestedTerrainZoomBits != zoomBits;
 
-        if (needsRebuild) {
-            this.cachedTerrainTilePx = tilePx;
-            this.cachedTerrainCols = cols;
-            this.cachedTerrainRows = rows;
-            this.cachedTerrainColors = new int[cols * rows];
-            double blocksPerTile = tilePx / this.zoom;
-            ClientSeedStructureLocator.fillBiomeTileBuffer(
-                this.activeSeed,
-                this.dimensionId,
-                originBlockX,
-                originBlockZ,
-                blocksPerTile,
-                cols,
-                rows,
-                this.cachedTerrainColors
-            );
-            this.cachedTerrainSeed = this.activeSeed;
-            this.cachedTerrainDim = this.dimensionId;
-            this.cachedTerrainMapW = this.mapW;
-            this.cachedTerrainMapH = this.mapH;
-            this.cachedTerrainOriginX = originBlockX;
-            this.cachedTerrainOriginZ = originBlockZ;
-            this.cachedTerrainZoomBits = zoomBits;
+        if (needsRequest) {
+            this.requestedTerrainTilePx = tilePx;
+            this.requestedTerrainSeed = this.activeSeed;
+            this.requestedTerrainDim = this.dimensionId;
+            this.requestedTerrainMapW = this.mapW;
+            this.requestedTerrainMapH = this.mapH;
+            this.requestedTerrainOriginX = originBlockX;
+            this.requestedTerrainOriginZ = originBlockZ;
+            this.requestedTerrainZoomBits = zoomBits;
+
+            final long seedSnapshot = this.activeSeed;
+            final String dimSnapshot = this.dimensionId;
+            final int mapWSnapshot = this.mapW;
+            final int mapHSnapshot = this.mapH;
+            final double blocksPerTile = tilePx / this.zoom;
+            final int gen = this.terrainGeneration.incrementAndGet();
+
+            WORKER_EXECUTOR.execute(() -> {
+                if (this.terrainGeneration.get() != gen) {
+                    return;
+                }
+                int[] buffer = new int[cols * rows];
+                ClientSeedStructureLocator.fillBiomeTileBuffer(
+                    seedSnapshot,
+                    dimSnapshot,
+                    originBlockX,
+                    originBlockZ,
+                    blocksPerTile,
+                    cols,
+                    rows,
+                    buffer
+                );
+                if (this.terrainGeneration.get() == gen) {
+                    this.cachedTerrain = new TerrainSnapshot(
+                        buffer, cols, rows, tilePx,
+                        seedSnapshot, dimSnapshot, mapWSnapshot, mapHSnapshot,
+                        originBlockX, originBlockZ, zoomBits
+                    );
+                }
+            });
+        }
+
+        TerrainSnapshot snapshot = this.cachedTerrain;
+        if (snapshot == null || snapshot.seed() != this.activeSeed || !snapshot.dim().equals(this.dimensionId)) {
+            return;
+        }
+
+        int offsetX = 0;
+        int offsetY = 0;
+        if (snapshot.zoomBits() == zoomBits) {
+            offsetX = (int) Math.round((snapshot.originX() - originBlockX) * this.zoom);
+            offsetY = (int) Math.round((snapshot.originZ() - originBlockZ) * this.zoom);
         }
 
         // Horizontal run-length batching cuts draw calls by ~75% while preserving crisp 2px detail
-        int step = this.cachedTerrainTilePx;
-        for (int row = 0; row < this.cachedTerrainRows; row++) {
-            int y0 = this.mapTop + row * step;
-            int y1 = Math.min(this.mapTop + this.mapH, y0 + step);
-            int rowOffset = row * this.cachedTerrainCols;
+        int step = snapshot.tilePx();
+        int[] colors = snapshot.colors();
+        int sCols = snapshot.cols();
+        int sRows = snapshot.rows();
+        int mapRight = this.mapLeft + this.mapW;
+        int mapBottom = this.mapTop + this.mapH;
+
+        for (int row = 0; row < sRows; row++) {
+            int y0 = this.mapTop + offsetY + row * step;
+            int y1 = y0 + step;
+            if (y1 <= this.mapTop || y0 >= mapBottom) continue;
+            y0 = Math.max(this.mapTop, y0);
+            y1 = Math.min(mapBottom, y1);
+            int rowOffset = row * sCols;
             int col = 0;
-            while (col < this.cachedTerrainCols) {
-                int color = this.cachedTerrainColors[rowOffset + col];
+            while (col < sCols) {
+                int color = colors[rowOffset + col];
                 int runEnd = col + 1;
-                while (runEnd < this.cachedTerrainCols && this.cachedTerrainColors[rowOffset + runEnd] == color) {
+                while (runEnd < sCols && colors[rowOffset + runEnd] == color) {
                     runEnd++;
                 }
-                int x0 = this.mapLeft + col * step;
-                int x1 = Math.min(this.mapLeft + this.mapW, this.mapLeft + runEnd * step);
-                graphics.fill(x0, y0, x1, y1, color);
+                int x0 = this.mapLeft + offsetX + col * step;
+                int x1 = this.mapLeft + offsetX + runEnd * step;
+                if (x1 > this.mapLeft && x0 < mapRight) {
+                    graphics.fill(Math.max(this.mapLeft, x0), y0, Math.min(mapRight, x1), y1, color);
+                }
                 col = runEnd;
             }
         }
@@ -1298,7 +1422,17 @@ public final class StructureMapScreen extends Screen {
             return true;
         }
 
-        int listTop = this.filterTop + 39;
+        int shareRowY = this.filterTop + 38;
+        if (mouseY >= shareRowY && mouseY <= shareRowY + 15) {
+            StructureAtlasConfig.get().toggleShareLootedToServer();
+            this.statusFeedback = StructureAtlasConfig.get().shareLootedToServer
+                ? "Auto-sharing looted marks in server chat: ON"
+                : "Auto-sharing looted marks in server chat: OFF";
+            playClickSound();
+            return true;
+        }
+
+        int listTop = this.filterTop + FILTER_LIST_TOP_OFFSET;
         int listBottom = this.filterTop + this.filterH - 6;
         if (mouseY >= listTop && mouseY < listBottom) {
             int row = (int) ((mouseY - listTop) / FILTER_ROW_H);
@@ -1349,7 +1483,7 @@ public final class StructureMapScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (this.filterPanelOpen && isInsideFilterPanel(mouseX, mouseY)) {
-            int listH = Math.max(FILTER_ROW_H, this.filterH - 45);
+            int listH = Math.max(FILTER_ROW_H, this.filterH - (FILTER_LIST_TOP_OFFSET + 6));
             int visibleRows = Math.max(1, listH / FILTER_ROW_H);
             int maxScroll = Math.max(0, this.filterOptions.size() - visibleRows);
             this.filterScrollOffset = Math.clamp(this.filterScrollOffset - (scrollY > 0 ? 1 : -1), 0, maxScroll);
@@ -1374,6 +1508,8 @@ public final class StructureMapScreen extends Screen {
 
     @Override
     public void removed() {
+        this.scanGeneration.incrementAndGet();
+        this.terrainGeneration.incrementAndGet();
         StructureAtlasClient.setActiveMapScreen(null);
         super.removed();
     }

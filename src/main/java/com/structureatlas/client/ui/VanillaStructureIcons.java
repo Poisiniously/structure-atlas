@@ -3,6 +3,9 @@ package com.structureatlas.client.ui;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * Maps every world structure strictly to built-in Vanilla Minecraft ItemStack icons
  * rendered via GuiGraphicsExtractor.item(...).
@@ -12,11 +15,16 @@ import net.minecraft.world.item.Items;
  * crisply) and automatically inherits any installed resource pack.
  */
 public final class VanillaStructureIcons {
+    private static final Map<String, ItemStack> ICON_CACHE = new ConcurrentHashMap<>();
+
     private VanillaStructureIcons() {}
 
     public static ItemStack resolveItem(String structureRegistryId) {
-        String path = structureRegistryId == null ? "" : structureRegistryId.toLowerCase();
+        String key = structureRegistryId == null ? "" : structureRegistryId.toLowerCase();
+        return ICON_CACHE.computeIfAbsent(key, VanillaStructureIcons::createItemForKey);
+    }
 
+    private static ItemStack createItemForKey(String path) {
         // Villages use the official Vanilla Emerald item icon
         if (path.contains("village")) {
             return new ItemStack(Items.EMERALD);

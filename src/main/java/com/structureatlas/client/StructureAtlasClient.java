@@ -162,7 +162,33 @@ public final class StructureAtlasClient implements ClientModInitializer {
         if (server != null && server.ip != null && !server.ip.isBlank()) {
             return "server:" + server.ip.trim().toLowerCase();
         }
+        String singleplayerName = resolveSingleplayerWorldName(client);
+        if (singleplayerName != null && !singleplayerName.isBlank()) {
+            return "singleplayer:" + singleplayerName.trim().toLowerCase();
+        }
         return "singleplayer";
+    }
+
+    private static String resolveSingleplayerWorldName(Minecraft client) {
+        try {
+            Object integratedServer = client.getSingleplayerServer();
+            if (integratedServer == null) {
+                return null;
+            }
+            // Prefer the unique save directory name (LevelStorageAccess#getLevelId) if accessible
+            try {
+                Object worldData = integratedServer.getClass().getMethod("getWorldData").invoke(integratedServer);
+                if (worldData != null) {
+                    Object levelName = worldData.getClass().getMethod("getLevelName").invoke(worldData);
+                    if (levelName instanceof String name && !name.isBlank()) {
+                        return name;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static boolean isXaeroScreen(Screen screen) {

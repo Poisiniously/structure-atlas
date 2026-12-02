@@ -24,7 +24,7 @@ public final class StructureAtlasConfig {
     public boolean autoDetectDarkModeResourcePack = true;
     public boolean temporaryXaeroWaypoints = false;
     public boolean showChunkGrid = true;
-    public boolean shareLootedToServer = true;
+    public boolean shareLootedToServer = false;
     public boolean hideLootedStructures = false;
     public Map<String, String> worldSeeds = new LinkedHashMap<>();
     public Set<String> hiddenStructureTypes = new LinkedHashSet<>();
@@ -40,7 +40,15 @@ public final class StructureAtlasConfig {
         if (this.worldSeeds == null) {
             this.worldSeeds = new LinkedHashMap<>();
         }
-        return this.worldSeeds.getOrDefault(worldKey, "");
+        String seed = this.worldSeeds.get(worldKey);
+        if (seed != null && !seed.isBlank()) {
+            return seed;
+        }
+        // Fallback for seeds saved under the legacy shared "singleplayer" key
+        if (worldKey != null && worldKey.startsWith("singleplayer:")) {
+            return this.worldSeeds.getOrDefault("singleplayer", "");
+        }
+        return "";
     }
 
     public void setSeedForWorld(String worldKey, String rawSeed) {
@@ -139,6 +147,11 @@ public final class StructureAtlasConfig {
         save();
     }
 
+    public void toggleShareLootedToServer() {
+        this.shareLootedToServer = !this.shareLootedToServer;
+        save();
+    }
+
     public static void load() {
         if (Files.exists(CONFIG_PATH)) {
             try {
@@ -146,16 +159,11 @@ public final class StructureAtlasConfig {
                 if (instance == null) {
                     instance = new StructureAtlasConfig();
                 }
-                if (instance.worldSeeds == null) {
-                    instance.worldSeeds = new LinkedHashMap<>();
-                }
-                if (instance.hiddenStructureTypes == null) {
-                    instance.hiddenStructureTypes = new LinkedHashSet<>();
-                }
-                if (instance.lootedStructures == null) {
-                    instance.lootedStructures = new LinkedHashMap<>();
-                }
-            } catch (IOException ignored) {
+                sanitize(instance);
+            } catch (Exception e) {
+                com.structureatlas.StructureAtlasMod.LOGGER.warn(
+                    "Failed to parse structureatlas.json; resetting to defaults: {}", e.getMessage()
+                );
                 instance = new StructureAtlasConfig();
             }
         } else {
@@ -163,11 +171,30 @@ public final class StructureAtlasConfig {
         }
     }
 
+    private static void sanitize(StructureAtlasConfig cfg) {
+        cfg.scanRadiusChunks = Math.clamp(cfg.scanRadiusChunks, 16, 1024);
+        if (cfg.copyFormat == null || cfg.copyFormat.isBlank()) {
+            cfg.copyFormat = "xyz";
+        }
+        if (cfg.worldSeeds == null) {
+            cfg.worldSeeds = new LinkedHashMap<>();
+        }
+        if (cfg.hiddenStructureTypes == null) {
+            cfg.hiddenStructureTypes = new LinkedHashSet<>();
+        }
+        if (cfg.lootedStructures == null) {
+            cfg.lootedStructures = new LinkedHashMap<>();
+        }
+    }
+
     public static void save() {
         try {
             Files.createDirectories(CONFIG_PATH.getParent());
             Files.writeString(CONFIG_PATH, GSON.toJson(instance));
-        } catch (IOException ignored) {
+        } catch (IOException e) {
+            com.structureatlas.StructureAtlasMod.LOGGER.warn(
+                "Failed to save structureatlas.json: {}", e.getMessage()
+            );
         }
     }
 }

@@ -87,13 +87,15 @@ public final class LootSyncManager {
         return sendSyncLine(client, line, tag);
     }
 
-    public static int broadcastAllLooted(Minecraft client, String worldKey) {
+    public record SyncResult(int sent, int total) {}
+
+    public static SyncResult broadcastAllLooted(Minecraft client, String worldKey) {
         if (!isMultiplayerConnected(client)) {
-            return 0;
+            return new SyncResult(0, 0);
         }
         Set<String> keys = StructureAtlasConfig.get().getLootedKeys(worldKey);
         if (keys.isEmpty()) {
-            return 0;
+            return new SyncResult(0, 0);
         }
         List<String> lines = new ArrayList<>();
         StringBuilder batch = new StringBuilder();
@@ -121,7 +123,7 @@ public final class LootSyncManager {
             String tag = "#sab:" + payload;
             sendSyncLine(client, "[SA] Synced looted " + tag, tag);
         }
-        return sentCount;
+        return new SyncResult(sentCount, keys.size());
     }
 
     private static boolean sendSyncLine(Minecraft client, String line, String payloadTag) {
