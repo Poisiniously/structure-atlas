@@ -1,6 +1,7 @@
 package com.structureatlas.client.world;
 
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.Climate;
@@ -17,7 +18,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * 100% client-side seed-based structure locator for Minecraft 1.20.5.
+ * 100% client-side seed-based structure locator for Minecraft 1.20.4.
  *
  * Uses Vanilla Minecraft's exact RandomSpreadStructurePlacement salts, spacing,
  * separation, spread types, Stronghold concentric rings, and official Overworld
@@ -51,7 +52,7 @@ public final class ClientSeedStructureLocator {
         int centerBlockZ,
         int chunkRadius
     ) {
-        int clampedRadius = Math.clamp(chunkRadius, 16, 1024);
+        int clampedRadius = Mth.clamp(chunkRadius, 16, 1024);
         int centerChunkX = centerBlockX >> 4;
         int centerChunkZ = centerBlockZ >> 4;
         long maxDistSq = (long) (clampedRadius * 16) * (long) (clampedRadius * 16);
@@ -779,7 +780,7 @@ public final class ClientSeedStructureLocator {
                 } else if (!isWater) {
                     float h = heights[idx];
                     float hNW = (heights[prevRowOffset + col] + heights[rowOffset + leftCol]) * 0.5f;
-                    float slope = Math.clamp((h - hNW) * 1.35f, -0.13f, 0.13f);
+                    float slope = Mth.clamp((h - hNW) * 1.35f, -0.13f, 0.13f);
                     float grain = ((((col * 73) ^ (row * 151)) & 3) - 1.5f) * 0.012f;
                     shade = 1.0f + slope + grain;
                 } else {
@@ -792,9 +793,9 @@ public final class ClientSeedStructureLocator {
     }
 
     private static int scaleRgb(int argb, float factor) {
-        int r = Math.clamp(Math.round(((argb >> 16) & 0xFF) * factor), 0, 255);
-        int g = Math.clamp(Math.round(((argb >> 8) & 0xFF) * factor), 0, 255);
-        int b = Math.clamp(Math.round((argb & 0xFF) * factor), 0, 255);
+        int r = Mth.clamp(Math.round(((argb >> 16) & 0xFF) * factor), 0, 255);
+        int g = Mth.clamp(Math.round(((argb >> 8) & 0xFF) * factor), 0, 255);
+        int b = Mth.clamp(Math.round((argb & 0xFF) * factor), 0, 255);
         return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 

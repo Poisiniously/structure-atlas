@@ -38,7 +38,7 @@ public final class VanillaUiTheme {
 
     // Official Vanilla GUI textures (blit)
     public static final ResourceLocation MENU_LIST_BACKGROUND =
-        new ResourceLocation("minecraft", "textures/gui/menu_list_background.png");
+        new ResourceLocation("minecraft", "textures/gui/options_background.png");
     public static final ResourceLocation HEADER_SEPARATOR =
         new ResourceLocation("minecraft", "textures/gui/header_separator.png");
     public static final ResourceLocation FOOTER_SEPARATOR =

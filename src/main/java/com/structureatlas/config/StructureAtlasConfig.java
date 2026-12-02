@@ -172,7 +172,7 @@ public final class StructureAtlasConfig {
     }
 
     private static void sanitize(StructureAtlasConfig cfg) {
-        cfg.scanRadiusChunks = Math.clamp(cfg.scanRadiusChunks, 16, 1024);
+        cfg.scanRadiusChunks = Math.max(16, Math.min(1024, cfg.scanRadiusChunks));
         if (cfg.copyFormat == null || cfg.copyFormat.isBlank()) {
             cfg.copyFormat = "xyz";
         }

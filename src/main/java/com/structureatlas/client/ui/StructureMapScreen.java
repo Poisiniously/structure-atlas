@@ -18,6 +18,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.HashSet;
@@ -28,7 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.20.5.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.20.4.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
@@ -364,7 +365,7 @@ public final class StructureMapScreen extends Screen {
     }
 
     private void adjustZoom(double factor) {
-        this.zoom = Math.clamp(this.zoom * factor, MIN_ZOOM, MAX_ZOOM);
+        this.zoom = Mth.clamp(this.zoom * factor, MIN_ZOOM, MAX_ZOOM);
         if (this.hasActiveSeed) {
             ensureStructuresCoverViewport(false);
         }
@@ -449,8 +450,8 @@ public final class StructureMapScreen extends Screen {
         double halfWBlocks = (this.mapW * 0.5) / this.zoom;
         double halfHBlocks = (this.mapH * 0.5) / this.zoom;
         int visibleChunks = (int) Math.ceil(Math.hypot(halfWBlocks, halfHBlocks) / 16.0) + 16;
-        int minChunks = Math.clamp(StructureAtlasConfig.get().scanRadiusChunks, 64, MAX_DYNAMIC_SCAN_CHUNKS);
-        int targetRadius = Math.clamp(visibleChunks, minChunks, MAX_DYNAMIC_SCAN_CHUNKS);
+        int minChunks = Mth.clamp(StructureAtlasConfig.get().scanRadiusChunks, 64, MAX_DYNAMIC_SCAN_CHUNKS);
+        int targetRadius = Mth.clamp(visibleChunks, minChunks, MAX_DYNAMIC_SCAN_CHUNKS);
 
         if (!force && this.lastScanRadiusChunks > 0) {
             double movedChunks = Math.hypot(viewCenterX - this.lastScanCenterX, viewCenterZ - this.lastScanCenterZ) / 16.0;
@@ -800,7 +801,7 @@ public final class StructureMapScreen extends Screen {
         int listH = Math.max(FILTER_ROW_H, listBottom - listTop);
         int visibleRows = Math.max(1, listH / FILTER_ROW_H);
         int maxScroll = Math.max(0, this.filterOptions.size() - visibleRows);
-        this.filterScrollOffset = Math.clamp(this.filterScrollOffset, 0, maxScroll);
+        this.filterScrollOffset = Mth.clamp(this.filterScrollOffset, 0, maxScroll);
 
         graphics.enableScissor(this.filterLeft + 4, listTop, this.filterLeft + FILTER_PANEL_W - 4, listBottom);
         for (int i = 0; i < visibleRows; i++) {
@@ -854,7 +855,7 @@ public final class StructureMapScreen extends Screen {
         // Official Vanilla scrollbar when list exceeds visible area
         if (maxScroll > 0) {
             int barX = this.filterLeft + FILTER_PANEL_W - 10;
-            graphics.blitSprite(VanillaUiTheme.SCROLLER_BG_SPRITE, barX, listTop, 6, listH);
+            graphics.fill(barX, listTop, barX + 6, listTop + listH, 0xFF000000);
             int thumbH = Math.max(16, (int) ((double) visibleRows / this.filterOptions.size() * listH));
             int thumbY = listTop + (int) ((double) this.filterScrollOffset / maxScroll * (listH - thumbH));
             graphics.blitSprite(VanillaUiTheme.SCROLLER_SPRITE, barX, thumbY, 6, thumbH);
@@ -1146,7 +1147,7 @@ public final class StructureMapScreen extends Screen {
                 break;
             }
         }
-        int barPx = Math.clamp((int) Math.round(scaleBlocks * this.zoom), 24, 88);
+        int barPx = Mth.clamp((int) Math.round(scaleBlocks * this.zoom), 24, 88);
         String scaleLabel = scaleBlocks >= 1000 && (scaleBlocks % 1000 == 0)
             ? (scaleBlocks / 1000) + "km"
             : scaleBlocks + "m";
@@ -1204,12 +1205,12 @@ public final class StructureMapScreen extends Screen {
             tx = anchorX - boxW - 10;
         }
         int maxTx = Math.max(this.mapLeft + 4, this.mapLeft + this.mapW - boxW - 4);
-        tx = Math.clamp(tx, this.mapLeft + 4, maxTx);
+        tx = Mth.clamp(tx, this.mapLeft + 4, maxTx);
         if (ty < this.mapTop + 4) {
             ty = anchorY + 10;
         }
         int maxTy = Math.max(this.mapTop + 4, this.mapTop + this.mapH - boxH - 4);
-        ty = Math.clamp(ty, this.mapTop + 4, maxTy);
+        ty = Mth.clamp(ty, this.mapTop + 4, maxTy);
 
         // Sleek dark-glass card with gold/emerald accent border
         int border = looted ? 0xFF22C55E : 0xFFE5C158;
@@ -1571,7 +1572,7 @@ public final class StructureMapScreen extends Screen {
             int listH = Math.max(FILTER_ROW_H, this.filterH - (FILTER_LIST_TOP_OFFSET + 6));
             int visibleRows = Math.max(1, listH / FILTER_ROW_H);
             int maxScroll = Math.max(0, this.filterOptions.size() - visibleRows);
-            this.filterScrollOffset = Math.clamp(this.filterScrollOffset - (scrollY > 0 ? 1 : -1), 0, maxScroll);
+            this.filterScrollOffset = Mth.clamp(this.filterScrollOffset - (scrollY > 0 ? 1 : -1), 0, maxScroll);
             return true;
         }
         if (isInsideMap(mouseX, mouseY)) {
