@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.9.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.10.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
