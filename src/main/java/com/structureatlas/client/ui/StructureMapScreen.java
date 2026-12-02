@@ -19,7 +19,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.10.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.11.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
@@ -48,7 +48,7 @@ public final class StructureMapScreen extends Screen {
     private static final double MAX_ZOOM = 1.5;
     private static final int MAX_DYNAMIC_SCAN_CHUNKS = 1024;
     private static final long TERRAIN_DRAG_INTERVAL_NANOS = 90_000_000L;
-    private static final ResourceLocation TERRAIN_TEXTURE_ID = StructureAtlasMod.id("dynamic/terrain_map");
+    private static final Identifier TERRAIN_TEXTURE_ID = StructureAtlasMod.id("dynamic/terrain_map");
 
     private static final ExecutorService STRUCTURE_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "structure-atlas-structures");

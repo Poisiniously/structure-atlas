@@ -140,14 +140,14 @@ public final class StructureAtlasClient implements ClientModInitializer {
             }
         });
 
-        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 1.21.10)");
+        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 1.21.11)");
     }
 
     private static void openStructureMap(Minecraft client) {
         VanillaUiTheme.refresh(client.getResourceManager());
         String worldKey = resolveWorldKey(client);
         String dimensionId = client.level != null
-            ? client.level.dimension().location().toString()
+            ? client.level.dimension().identifier().toString()
             : "minecraft:overworld";
 
         // Play vanilla cartography sound on open
