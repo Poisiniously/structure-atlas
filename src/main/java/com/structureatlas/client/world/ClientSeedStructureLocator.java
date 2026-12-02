@@ -1,5 +1,10 @@
 package com.structureatlas.client.world;
 
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.biome.Climate;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
@@ -140,19 +145,21 @@ public final class ClientSeedStructureLocator {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness < -0.455) {
+            ResourceKey<Biome> biome = climate.sampleBiome(bx, bz);
+            if (biome == Biomes.DEEP_OCEAN
+                || biome == Biomes.DEEP_COLD_OCEAN
+                || biome == Biomes.DEEP_FROZEN_OCEAN
+                || biome == Biomes.DEEP_LUKEWARM_OCEAN) {
                 putUnique(out, "minecraft:monument", "Ocean Monument", "monument", bx, 52, bz, "OM", 11);
             }
         });
 
-        // 5. Woodland Mansions (spacing 80, separation 20, salt 10387319, triangular — dark forest)
+        // 5. Woodland Mansions (spacing 80, separation 20, salt 10387319, triangular — Dark Forest only)
         scanRandomSpread(seed, 80, 20, 10387319, true, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
-            int bx = (cx << 4) + 8;
-            int bz = (cz << 4) + 8;
+            int bx = (cx << 4) + 7;
+            int bz = (cz << 4) + 7;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness > -0.11 && !c.isRiver() && c.temperature > -0.15 && c.temperature < 0.25 && c.vegetation > 0.24) {
+            if (climate.sampleBiome(bx, bz) == Biomes.DARK_FOREST) {
                 putUnique(out, "minecraft:mansion", "Woodland Mansion", "monument", bx, 74, bz, "WM", 4);
             }
         });
@@ -168,35 +175,33 @@ public final class ClientSeedStructureLocator {
             }
         });
 
-        // 7. Desert Pyramids (spacing 32, separation 8, salt 14357617, linear)
+        // 7. Desert Pyramids (spacing 32, separation 8, salt 14357617, linear — Desert only)
         scanRandomSpread(seed, 32, 8, 14357617, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness > -0.11 && !c.isRiver() && c.temperature > 0.55 && c.vegetation < -0.10) {
+            if (climate.sampleBiome(bx, bz) == Biomes.DESERT) {
                 putUnique(out, "minecraft:desert_pyramid", "Desert Pyramid", "ruin", bx, 66, bz, "DP", 14);
             }
         });
 
-        // 8. Jungle Temples (spacing 32, separation 8, salt 14357619, linear)
+        // 8. Jungle Temples (spacing 32, separation 8, salt 14357619, linear — Jungle / Bamboo Jungle)
         scanRandomSpread(seed, 32, 8, 14357619, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness > -0.11 && !c.isRiver() && c.temperature > 0.20 && c.vegetation > 0.30) {
+            ResourceKey<Biome> biome = climate.sampleBiome(bx, bz);
+            if (biome == Biomes.JUNGLE || biome == Biomes.BAMBOO_JUNGLE) {
                 putUnique(out, "minecraft:jungle_pyramid", "Jungle Temple", "ruin", bx, 70, bz, "JT", 2);
             }
         });
 
-        // 9. Swamp Huts (spacing 32, separation 8, salt 14357620, linear)
+        // 9. Swamp Huts (spacing 32, separation 8, salt 14357620, linear — Swamp only)
         scanRandomSpread(seed, 32, 8, 14357620, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness > -0.11 && !c.isRiver() && c.erosion > 0.45 && c.temperature > -0.45 && c.temperature < 0.55) {
+            if (climate.sampleBiome(bx, bz) == Biomes.SWAMP) {
                 putUnique(out, "minecraft:swamp_hut", "Swamp Hut", "ruin", bx, 64, bz, "SW", 2);
             }
         });
@@ -526,6 +531,9 @@ public final class ClientSeedStructureLocator {
     }
 
     private static final class OverworldClimate {
+        private static final Climate.ParameterList<ResourceKey<Biome>> OVERWORLD_BIOMES =
+            MultiNoiseBiomeSourceParameterList.knownPresets().get(MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD);
+
         private final NormalNoise shift;
         private final NormalNoise temperature;
         private final NormalNoise vegetation;
@@ -555,6 +563,18 @@ public final class ClientSeedStructureLocator {
                 this.erosion.getValue(wx, 0.0, wz),
                 this.ridge.getValue(wx, 0.0, wz)
             );
+        }
+
+        ResourceKey<Biome> sampleBiome(int blockX, int blockZ) {
+            ClimateSample c = sample(blockX, blockZ);
+            return OVERWORLD_BIOMES.findValue(Climate.target(
+                (float) c.temperature,
+                (float) c.vegetation,
+                (float) c.continentalness,
+                (float) c.erosion,
+                0.0f,
+                (float) c.ridge
+            ));
         }
 
         // Returns packed ARGB and writes elevation height + water flag into out arrays at idx
