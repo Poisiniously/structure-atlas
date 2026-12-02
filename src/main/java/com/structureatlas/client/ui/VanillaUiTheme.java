@@ -102,11 +102,10 @@ public final class VanillaUiTheme {
         try (InputStream in = res.get().open(); NativeImage image = NativeImage.read(in)) {
             int cx = image.getWidth() / 2;
             int cy = image.getHeight() / 2;
-            // NativeImage#getPixelRGBA returns packed ABGR (0xAABBGGRR) in 1.21.1
-            int abgr = image.getPixelRGBA(cx, cy);
-            int r = abgr & 0xFF;
-            int g = (abgr >> 8) & 0xFF;
-            int b = (abgr >> 16) & 0xFF;
+            int argb = image.getPixel(cx, cy);
+            int r = (argb >> 16) & 0xFF;
+            int g = (argb >> 8) & 0xFF;
+            int b = argb & 0xFF;
             double luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
             return luminance < 0.42;
         } catch (Exception e) {

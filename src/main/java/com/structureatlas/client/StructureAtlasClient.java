@@ -139,7 +139,7 @@ public final class StructureAtlasClient implements ClientModInitializer {
             }
         });
 
-        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 1.21.1)");
+        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 1.21.2)");
     }
 
     private static void openStructureMap(Minecraft client) {
