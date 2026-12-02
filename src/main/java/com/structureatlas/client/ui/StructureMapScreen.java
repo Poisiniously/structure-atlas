@@ -13,7 +13,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -29,7 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.5.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.21.6.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
@@ -605,7 +605,7 @@ public final class StructureMapScreen extends Screen {
         // Draw standard Minecraft screen dim/blur first, then our vanilla 9-slice popup panel
         super.renderBackground(graphics, mouseX, mouseY, delta);
         graphics.blitSprite(
-            RenderType::guiTextured,
+            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.POPUP_BG_SPRITE,
             this.panelLeft,
             this.panelTop,
@@ -621,7 +621,7 @@ public final class StructureMapScreen extends Screen {
 
         // 2. Vanilla header icon + title text adapted to pack luminance
         graphics.blitSprite(
-            RenderType::guiTextured,
+            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.CARTOGRAPHY_MAP_SPRITE,
             this.panelLeft + 10,
             this.panelTop + 8,
@@ -639,7 +639,7 @@ public final class StructureMapScreen extends Screen {
 
         // Vanilla search icon beside Search EditBox
         graphics.blitSprite(
-            RenderType::guiTextured,
+            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.SEARCH_ICON_SPRITE,
             this.panelLeft + this.panelW - 196,
             this.panelTop + 9,
@@ -680,7 +680,7 @@ public final class StructureMapScreen extends Screen {
             VanillaUiTheme.mapBackdropColor()
         );
         graphics.blit(
-            RenderType::guiTextured,
+            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.HEADER_SEPARATOR,
             this.mapLeft,
             this.mapTop - 2,
@@ -692,7 +692,7 @@ public final class StructureMapScreen extends Screen {
             2
         );
         graphics.blit(
-            RenderType::guiTextured,
+            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.FOOTER_SEPARATOR,
             this.mapLeft,
             this.mapTop + this.mapH,
@@ -733,7 +733,7 @@ public final class StructureMapScreen extends Screen {
         String offText = Component.translatable("screen.structureatlas.toggle_off").getString();
 
         graphics.blitSprite(
-            RenderType::guiTextured,
+            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.POPUP_BG_SPRITE,
             this.filterLeft,
             this.filterTop,
@@ -754,8 +754,8 @@ public final class StructureMapScreen extends Screen {
         int allX = this.filterLeft + FILTER_PANEL_W - 66;
         int noneX = this.filterLeft + FILTER_PANEL_W - 36;
         int btnY = this.filterTop + 5;
-        graphics.blitSprite(RenderType::guiTextured, VanillaUiTheme.SLOT_FRAME_SPRITE, allX, btnY, 26, 13);
-        graphics.blitSprite(RenderType::guiTextured, VanillaUiTheme.SLOT_FRAME_SPRITE, noneX, btnY, 30, 13);
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, VanillaUiTheme.SLOT_FRAME_SPRITE, allX, btnY, 26, 13);
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, VanillaUiTheme.SLOT_FRAME_SPRITE, noneX, btnY, 30, 13);
         graphics.drawString(this.font, Component.translatable("screen.structureatlas.filter_all"), allX + 6, btnY + 3, VanillaUiTheme.titleTextColor(), false);
         graphics.drawString(this.font, Component.translatable("screen.structureatlas.filter_none"), noneX + 4, btnY + 3, VanillaUiTheme.titleTextColor(), false);
 
@@ -763,7 +763,7 @@ public final class StructureMapScreen extends Screen {
         int hideRowY = this.filterTop + 21;
         boolean hideLooted = cfg.hideLootedStructures;
         graphics.blitSprite(
-            RenderType::guiTextured,
+            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.SLOT_FRAME_SPRITE,
             this.filterLeft + 6,
             hideRowY,
@@ -786,7 +786,7 @@ public final class StructureMapScreen extends Screen {
         int shareRowY = this.filterTop + 38;
         boolean shareLooted = cfg.shareLootedToServer;
         graphics.blitSprite(
-            RenderType::guiTextured,
+            RenderPipelines.GUI_TEXTURED,
             VanillaUiTheme.SLOT_FRAME_SPRITE,
             this.filterLeft + 6,
             shareRowY,
@@ -864,20 +864,20 @@ public final class StructureMapScreen extends Screen {
         // Official Vanilla scrollbar when list exceeds visible area
         if (maxScroll > 0) {
             int barX = this.filterLeft + FILTER_PANEL_W - 10;
-            graphics.blitSprite(RenderType::guiTextured, VanillaUiTheme.SCROLLER_BG_SPRITE, barX, listTop, 6, listH);
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, VanillaUiTheme.SCROLLER_BG_SPRITE, barX, listTop, 6, listH);
             int thumbH = Math.max(16, (int) ((double) visibleRows / this.filterOptions.size() * listH));
             int thumbY = listTop + (int) ((double) this.filterScrollOffset / maxScroll * (listH - thumbH));
-            graphics.blitSprite(RenderType::guiTextured, VanillaUiTheme.SCROLLER_SPRITE, barX, thumbY, 6, thumbH);
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, VanillaUiTheme.SCROLLER_SPRITE, barX, thumbY, 6, thumbH);
         }
     }
 
     private void drawScaledItem(GuiGraphics graphics, net.minecraft.world.item.ItemStack stack, int centerX, int centerY, float scale) {
         float half = 8.0f * scale;
-        graphics.pose().pushPose();
-        graphics.pose().translate(centerX - half, centerY - half, 0.0f);
-        graphics.pose().scale(scale, scale, 1.0f);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(centerX - half, centerY - half);
+        graphics.pose().scale(scale, scale);
         graphics.renderItem(stack, 0, 0);
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     private String formatEntryStatus(StructureEntry entry) {
@@ -1011,7 +1011,7 @@ public final class StructureMapScreen extends Screen {
         int drawH = Math.max(1, (int) Math.round(snapshot.rows() * snapshot.tilePx() * scaleRatio));
 
         graphics.blit(
-            RenderType::guiTextured,
+            RenderPipelines.GUI_TEXTURED,
             TERRAIN_TEXTURE_ID,
             drawX,
             drawY,
@@ -1242,7 +1242,7 @@ public final class StructureMapScreen extends Screen {
             renderBiomeTerrainBackground(graphics, playerX, playerZ);
         } else {
             graphics.blit(
-                RenderType::guiTextured,
+                RenderPipelines.GUI_TEXTURED,
                 VanillaUiTheme.MENU_LIST_BACKGROUND,
                 this.mapLeft,
                 this.mapTop,
