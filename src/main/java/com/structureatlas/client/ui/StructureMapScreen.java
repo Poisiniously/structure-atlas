@@ -29,7 +29,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.20.3.
+ * 100% Client-Side, 100% Vanilla-Asset Structure Map screen for Minecraft 1.20.2.
  *
  * Players enter the world seed directly inside the screen (saved per server/world in
  * config/structureatlas.json), zoom far out with dynamic viewport-aware scanning, mark structures
@@ -311,18 +311,22 @@ public final class StructureMapScreen extends Screen {
             btn -> broadcastAllLootedToServer()
         ).bounds(this.panelLeft + 214, footerY, 42, 20).build();
 
-        Checkbox tempCheckbox = Checkbox.builder(
+        Checkbox tempCheckbox = new Checkbox(
+            this.panelLeft + 260,
+            footerY,
+            58,
+            20,
             Component.translatable("screen.structureatlas.temp_waypoint"),
-            this.font
-        )
-            .pos(this.panelLeft + 260, footerY + 2)
-            .selected(this.temporaryWaypoint)
-            .onValueChange((box, value) -> {
-                this.temporaryWaypoint = value;
-                StructureAtlasConfig.get().temporaryXaeroWaypoints = value;
+            this.temporaryWaypoint
+        ) {
+            @Override
+            public void onPress() {
+                super.onPress();
+                StructureMapScreen.this.temporaryWaypoint = this.selected();
+                StructureAtlasConfig.get().temporaryXaeroWaypoints = this.selected();
                 StructureAtlasConfig.save();
-            })
-            .build();
+            }
+        };
 
         Button zoomOutButton = Button.builder(
             Component.literal("-"),
