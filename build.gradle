@@ -22,7 +22,7 @@ repositories {
 }
 
 dependencies {
-    // Minecraft 26.1 ships unobfuscated with Mojang names natively.
+    // Minecraft 26.1.2 ships unobfuscated with Mojang names natively.
     // Standard 'implementation' replaces legacy remapping configurations.
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
@@ -44,7 +44,7 @@ processResources {
 }
 
 java {
-    // Minecraft 26.1 strictly requires Java 25
+    // Minecraft 26.1.2 strictly requires Java 25
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
     }
