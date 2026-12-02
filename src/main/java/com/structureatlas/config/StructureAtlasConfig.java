@@ -1,0 +1,173 @@
+package com.structureatlas.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+
+public final class StructureAtlasConfig {
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Path CONFIG_PATH =
+        FabricLoader.getInstance().getConfigDir().resolve("structureatlas.json");
+
+    public boolean requireShiftModifier = true;
+    public int scanRadiusChunks = 96;
+    public String copyFormat = "xyz"; // "xyz", "tp", or "xaero"
+    public boolean autoDetectDarkModeResourcePack = true;
+    public boolean temporaryXaeroWaypoints = false;
+    public boolean showChunkGrid = true;
+    public boolean shareLootedToServer = true;
+    public boolean hideLootedStructures = false;
+    public Map<String, String> worldSeeds = new LinkedHashMap<>();
+    public Set<String> hiddenStructureTypes = new LinkedHashSet<>();
+    public Map<String, Map<String, String>> lootedStructures = new LinkedHashMap<>();
+
+    private static StructureAtlasConfig instance = new StructureAtlasConfig();
+
+    public static StructureAtlasConfig get() {
+        return instance;
+    }
+
+    public String getSeedForWorld(String worldKey) {
+        if (this.worldSeeds == null) {
+            this.worldSeeds = new LinkedHashMap<>();
+        }
+        return this.worldSeeds.getOrDefault(worldKey, "");
+    }
+
+    public void setSeedForWorld(String worldKey, String rawSeed) {
+        if (this.worldSeeds == null) {
+            this.worldSeeds = new LinkedHashMap<>();
+        }
+        String trimmed = rawSeed == null ? "" : rawSeed.trim();
+        if (trimmed.isEmpty()) {
+            this.worldSeeds.remove(worldKey);
+        } else {
+            this.worldSeeds.put(worldKey, trimmed);
+        }
+        save();
+    }
+
+    public boolean isStructureEnabled(String filterKey) {
+        if (this.hiddenStructureTypes == null) {
+            this.hiddenStructureTypes = new LinkedHashSet<>();
+        }
+        return !this.hiddenStructureTypes.contains(filterKey);
+    }
+
+    public void toggleStructureType(String filterKey) {
+        if (this.hiddenStructureTypes == null) {
+            this.hiddenStructureTypes = new LinkedHashSet<>();
+        }
+        if (!this.hiddenStructureTypes.remove(filterKey)) {
+            this.hiddenStructureTypes.add(filterKey);
+        }
+        save();
+    }
+
+    public void setStructureTypesEnabled(Collection<String> keys, boolean enabled) {
+        if (this.hiddenStructureTypes == null) {
+            this.hiddenStructureTypes = new LinkedHashSet<>();
+        }
+        if (enabled) {
+            this.hiddenStructureTypes.removeAll(keys);
+        } else {
+            this.hiddenStructureTypes.addAll(keys);
+        }
+        save();
+    }
+
+    public boolean isLooted(String worldKey, String lootKey) {
+        if (this.lootedStructures == null || worldKey == null || lootKey == null) {
+            return false;
+        }
+        Map<String, String> map = this.lootedStructures.get(worldKey);
+        return map != null && map.containsKey(lootKey);
+    }
+
+    public String getLootedBy(String worldKey, String lootKey) {
+        if (this.lootedStructures == null || worldKey == null || lootKey == null) {
+            return "";
+        }
+        Map<String, String> map = this.lootedStructures.get(worldKey);
+        return map == null ? "" : map.getOrDefault(lootKey, "");
+    }
+
+    public boolean setLooted(String worldKey, String lootKey, boolean looted, String markedBy) {
+        if (worldKey == null || lootKey == null || lootKey.isBlank()) {
+            return false;
+        }
+        if (this.lootedStructures == null) {
+            this.lootedStructures = new LinkedHashMap<>();
+        }
+        Map<String, String> map = this.lootedStructures.computeIfAbsent(worldKey, k -> new LinkedHashMap<>());
+        boolean changed;
+        if (looted) {
+            String by = (markedBy == null || markedBy.isBlank()) ? "Player" : markedBy.trim();
+            String prev = map.put(lootKey, by);
+            changed = prev == null || !prev.equals(by);
+        } else {
+            changed = map.remove(lootKey) != null;
+            if (map.isEmpty()) {
+                this.lootedStructures.remove(worldKey);
+            }
+        }
+        if (changed) {
+            save();
+        }
+        return changed;
+    }
+
+    public Set<String> getLootedKeys(String worldKey) {
+        if (this.lootedStructures == null || worldKey == null) {
+            return Set.of();
+        }
+        Map<String, String> map = this.lootedStructures.get(worldKey);
+        return map == null ? Set.of() : new LinkedHashSet<>(map.keySet());
+    }
+
+    public void toggleHideLooted() {
+        this.hideLootedStructures = !this.hideLootedStructures;
+        save();
+    }
+
+    public static void load() {
+        if (Files.exists(CONFIG_PATH)) {
+            try {
+                instance = GSON.fromJson(Files.readString(CONFIG_PATH), StructureAtlasConfig.class);
+                if (instance == null) {
+                    instance = new StructureAtlasConfig();
+                }
+                if (instance.worldSeeds == null) {
+                    instance.worldSeeds = new LinkedHashMap<>();
+                }
+                if (instance.hiddenStructureTypes == null) {
+                    instance.hiddenStructureTypes = new LinkedHashSet<>();
+                }
+                if (instance.lootedStructures == null) {
+                    instance.lootedStructures = new LinkedHashMap<>();
+                }
+            } catch (IOException ignored) {
+                instance = new StructureAtlasConfig();
+            }
+        } else {
+            save();
+        }
+    }
+
+    public static void save() {
+        try {
+            Files.createDirectories(CONFIG_PATH.getParent());
+            Files.writeString(CONFIG_PATH, GSON.toJson(instance));
+        } catch (IOException ignored) {
+        }
+    }
+}

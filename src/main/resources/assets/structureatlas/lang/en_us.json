@@ -1,0 +1,19 @@
+{
+  "key.category.structureatlas.controls": "Structure Atlas",
+  "key.structureatlas.open_map": "Open Structure Map (Shift + M)",
+  "screen.structureatlas.title": "Structure Atlas",
+  "screen.structureatlas.search": "Search Structures",
+  "screen.structureatlas.search_hint": "Search...",
+  "screen.structureatlas.filter": "Filter",
+  "screen.structureatlas.seed": "World Seed",
+  "screen.structureatlas.seed_hint": "Enter world seed...",
+  "screen.structureatlas.apply_seed": "Apply",
+  "screen.structureatlas.clear_seed": "Clear",
+  "screen.structureatlas.copy_coords": "Copy Coordinates",
+  "screen.structureatlas.set_xaero_waypoint": "Set Xaero Waypoint",
+  "screen.structureatlas.mark_looted": "Mark Looted",
+  "screen.structureatlas.unmark_looted": "Unloot",
+  "screen.structureatlas.sync_looted": "Sync",
+  "screen.structureatlas.temp_waypoint": "Temp",
+  "screen.structureatlas.recenter": "Center"
+}
