@@ -4,13 +4,16 @@ import net.minecraft.data.worldgen.TerrainProvider;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.BoundedFloatFunction;
 import net.minecraft.util.CubicSpline;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.PositionalRandomFactory;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
+import net.minecraft.world.level.levelgen.synth.SimplexNoise;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -18,17 +21,128 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * 100% client-side seed-based structure locator for Minecraft 26.1.2.
  *
  * Uses Vanilla Minecraft's exact RandomSpreadStructurePlacement salts, spacing,
- * separation, spread types, Stronghold concentric rings, and official Overworld
- * Xoroshiro/NormalNoise climate channels (continentalness, temperature, vegetation,
- * erosion) so structures can be located on ANY multiplayer server or singleplayer
- * world purely from the entered seed—with zero server-side mod required.
+ * separation, spread types, FrequencyReductionMethod, ExclusionZone, Stronghold
+ * concentric rings + BiomeSource.findBiomeHorizontal, official Overworld & Nether
+ * MultiNoiseBiomeSourceParameterList + TerrainProvider.overworldOffset depth spline,
+ * and EndIslandDensityFunction SimplexNoise so structures can be located on ANY
+ * multiplayer server or singleplayer world purely from the entered seed.
  */
 public final class ClientSeedStructureLocator {
+    private static final Set<ResourceKey<Biome>> DEEP_OCEAN_BIOMES = Set.of(
+        Biomes.DEEP_OCEAN,
+        Biomes.DEEP_COLD_OCEAN,
+        Biomes.DEEP_FROZEN_OCEAN,
+        Biomes.DEEP_LUKEWARM_OCEAN
+    );
+
+    private static final Set<ResourceKey<Biome>> OCEAN_BIOMES = Set.of(
+        Biomes.OCEAN,
+        Biomes.DEEP_OCEAN,
+        Biomes.COLD_OCEAN,
+        Biomes.DEEP_COLD_OCEAN,
+        Biomes.FROZEN_OCEAN,
+        Biomes.DEEP_FROZEN_OCEAN,
+        Biomes.LUKEWARM_OCEAN,
+        Biomes.DEEP_LUKEWARM_OCEAN,
+        Biomes.WARM_OCEAN
+    );
+
+    private static final Set<ResourceKey<Biome>> MONUMENT_SURROUNDING_BIOMES = Set.of(
+        Biomes.OCEAN,
+        Biomes.DEEP_OCEAN,
+        Biomes.COLD_OCEAN,
+        Biomes.DEEP_COLD_OCEAN,
+        Biomes.FROZEN_OCEAN,
+        Biomes.DEEP_FROZEN_OCEAN,
+        Biomes.LUKEWARM_OCEAN,
+        Biomes.DEEP_LUKEWARM_OCEAN,
+        Biomes.WARM_OCEAN,
+        Biomes.RIVER,
+        Biomes.FROZEN_RIVER
+    );
+
+    private static final Set<ResourceKey<Biome>> PILLAGER_OUTPOST_BIOMES = Set.of(
+        Biomes.DESERT,
+        Biomes.PLAINS,
+        Biomes.SAVANNA,
+        Biomes.SNOWY_PLAINS,
+        Biomes.TAIGA,
+        Biomes.GROVE,
+        Biomes.MEADOW,
+        Biomes.FROZEN_PEAKS,
+        Biomes.JAGGED_PEAKS,
+        Biomes.STONY_PEAKS,
+        Biomes.SNOWY_SLOPES,
+        Biomes.CHERRY_GROVE
+    );
+
+    private static final Set<ResourceKey<Biome>> TRAIL_RUINS_BIOMES = Set.of(
+        Biomes.TAIGA,
+        Biomes.SNOWY_TAIGA,
+        Biomes.OLD_GROWTH_PINE_TAIGA,
+        Biomes.OLD_GROWTH_SPRUCE_TAIGA,
+        Biomes.OLD_GROWTH_BIRCH_FOREST,
+        Biomes.JUNGLE
+    );
+
+    private static final Set<ResourceKey<Biome>> SHIPWRECK_BIOMES = Set.of(
+        Biomes.OCEAN,
+        Biomes.DEEP_OCEAN,
+        Biomes.COLD_OCEAN,
+        Biomes.DEEP_COLD_OCEAN,
+        Biomes.FROZEN_OCEAN,
+        Biomes.DEEP_FROZEN_OCEAN,
+        Biomes.LUKEWARM_OCEAN,
+        Biomes.DEEP_LUKEWARM_OCEAN,
+        Biomes.WARM_OCEAN,
+        Biomes.BEACH,
+        Biomes.SNOWY_BEACH
+    );
+
+    private static final Set<ResourceKey<Biome>> STRONGHOLD_BIASED_BIOMES = Set.of(
+        Biomes.PLAINS,
+        Biomes.SUNFLOWER_PLAINS,
+        Biomes.SNOWY_PLAINS,
+        Biomes.ICE_SPIKES,
+        Biomes.DESERT,
+        Biomes.FOREST,
+        Biomes.FLOWER_FOREST,
+        Biomes.BIRCH_FOREST,
+        Biomes.DARK_FOREST,
+        Biomes.OLD_GROWTH_BIRCH_FOREST,
+        Biomes.OLD_GROWTH_PINE_TAIGA,
+        Biomes.OLD_GROWTH_SPRUCE_TAIGA,
+        Biomes.TAIGA,
+        Biomes.SNOWY_TAIGA,
+        Biomes.SAVANNA,
+        Biomes.SAVANNA_PLATEAU,
+        Biomes.WINDSWEPT_HILLS,
+        Biomes.WINDSWEPT_GRAVELLY_HILLS,
+        Biomes.WINDSWEPT_FOREST,
+        Biomes.WINDSWEPT_SAVANNA,
+        Biomes.JUNGLE,
+        Biomes.SPARSE_JUNGLE,
+        Biomes.BAMBOO_JUNGLE,
+        Biomes.BADLANDS,
+        Biomes.ERODED_BADLANDS,
+        Biomes.WOODED_BADLANDS,
+        Biomes.MEADOW,
+        Biomes.GROVE,
+        Biomes.SNOWY_SLOPES,
+        Biomes.FROZEN_PEAKS,
+        Biomes.JAGGED_PEAKS,
+        Biomes.STONY_PEAKS,
+        Biomes.MUSHROOM_FIELDS,
+        Biomes.DRIPSTONE_CAVES,
+        Biomes.LUSH_CAVES
+    );
+
     private static long cachedClimateSeed = Long.MIN_VALUE;
     private static OverworldClimate cachedClimate = null;
     private static long cachedNetherSeed = Long.MIN_VALUE;
@@ -90,30 +204,31 @@ public final class ClientSeedStructureLocator {
         Map<String, StructureEntry> out
     ) {
         OverworldClimate climate = getClimate(seed);
+        Random featureSeedRng = new Random(seed);
+        long featMulA = featureSeedRng.nextLong();
+        long featMulB = featureSeedRng.nextLong();
 
-        // 1. Villages (spacing 34, separation 8, salt 10387312, linear)
+        // 1. Villages (spacing 34, separation 8, salt 10387312, linear — exact BiomeTags.HAS_VILLAGE_*)
         scanRandomSpread(seed, 34, 8, 10387312, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness < -0.11 || c.erosion < -0.375 || c.isRiver()) return;
-
+            ResourceKey<Biome> biome = climate.sampleBiome(bx, bz);
             String id;
             String name;
-            if (c.temperature > 0.55 && c.vegetation < -0.10) {
+            if (biome == Biomes.DESERT) {
                 id = "minecraft:village_desert";
                 name = "Desert Village";
-            } else if (c.temperature > 0.20 && c.vegetation < 0.05) {
+            } else if (biome == Biomes.SAVANNA) {
                 id = "minecraft:village_savanna";
                 name = "Savanna Village";
-            } else if (c.temperature < -0.45) {
+            } else if (biome == Biomes.SNOWY_PLAINS) {
                 id = "minecraft:village_snowy";
                 name = "Snowy Village";
-            } else if (c.temperature < -0.15 && c.vegetation >= -0.10) {
+            } else if (biome == Biomes.TAIGA) {
                 id = "minecraft:village_taiga";
                 name = "Taiga Village";
-            } else if (c.vegetation < 0.25) {
+            } else if (biome == Biomes.PLAINS || biome == Biomes.MEADOW) {
                 id = "minecraft:village_plains";
                 name = "Plains Village";
             } else {
@@ -122,25 +237,24 @@ public final class ClientSeedStructureLocator {
             putUnique(out, id, name, "settlement", bx, 68, bz, "V", 10);
         });
 
-        // 2. Trial Chambers (spacing 34, separation 12, salt 94251327, linear — excluded from Deep Dark)
+        // Trial Chambers (spacing 34, separation 12, salt 94251327, linear — UniformHeight(-40, -20), excluded from Deep Dark)
         scanRandomSpread(seed, 34, 12, 94251327, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
-            int bx = (cx << 4) + 8;
-            int bz = (cz << 4) + 8;
-            if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            if (climate.sampleBiomeAtY(bx, -30, bz) == Biomes.DEEP_DARK) return;
-            putUnique(out, "minecraft:trial_chambers", "Trial Chambers", "dungeon", bx, -18, bz, "TC", 6);
+            int minX = cx << 4;
+            int minZ = cz << 4;
+            if (!withinRadius(minX + 8, minZ + 8, centerBlockX, centerBlockZ, maxDistSq)) return;
+            Random tcRng = new Random(((long) cx * featMulA) ^ ((long) cz * featMulB) ^ seed);
+            int startY = -40 + tcRng.nextInt(21);
+            if (climate.sampleBiomeAtY(minX, startY, minZ) == Biomes.DEEP_DARK) return;
+            putUnique(out, "minecraft:trial_chambers", "Trial Chambers", "dungeon", minX + 8, startY, minZ + 8, "TC", 6);
         });
 
-        // 3. Ancient Cities (spacing 24, separation 8, salt 20083232, linear — exact Deep Dark check at Y=-27)
-        Random acSeedRng = new Random(seed);
-        long acMulA = acSeedRng.nextLong();
-        long acMulB = acSeedRng.nextLong();
+        // Ancient Cities (spacing 24, separation 8, salt 20083232, linear — exact Deep Dark check at Y=-27)
         scanRandomSpread(seed, 24, 8, 20083232, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int minX = cx << 4;
             int minZ = cz << 4;
             // Exact vanilla JigsawPlacement GenerationStub center for city_center_1/2/3
             // (size 18x31x41, city_anchor at [13, 24, 20], anchor Y = -27)
-            Random rotRng = new Random(((long) cx * acMulA) ^ ((long) cz * acMulB) ^ seed);
+            Random rotRng = new Random(((long) cx * featMulA) ^ ((long) cz * featMulB) ^ seed);
             int rot = rotRng.nextInt(4);
             int checkX;
             int checkZ;
@@ -168,21 +282,17 @@ public final class ClientSeedStructureLocator {
             }
         });
 
-        // 4. Ocean Monuments (spacing 32, separation 5, salt 10387313, triangular — deep ocean)
+        // Ocean Monuments (spacing 32, separation 5, salt 10387313, triangular — Deep Ocean center + 29-block ocean/river surrounding)
         scanRandomSpread(seed, 32, 5, 10387313, true, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ResourceKey<Biome> biome = climate.sampleBiome(bx, bz);
-            if (biome == Biomes.DEEP_OCEAN
-                || biome == Biomes.DEEP_COLD_OCEAN
-                || biome == Biomes.DEEP_FROZEN_OCEAN
-                || biome == Biomes.DEEP_LUKEWARM_OCEAN) {
-                putUnique(out, "minecraft:monument", "Ocean Monument", "monument", bx, 52, bz, "OM", 11);
-            }
+            if (!DEEP_OCEAN_BIOMES.contains(climate.sampleBiome(bx, bz))) return;
+            if (!hasOceanMonumentSurrounding(climate, (cx << 4) + 9, (cz << 4) + 9)) return;
+            putUnique(out, "minecraft:monument", "Ocean Monument", "monument", bx, 52, bz, "OM", 11);
         });
 
-        // 5. Woodland Mansions (spacing 80, separation 20, salt 10387319, triangular — Dark Forest only)
+        // Woodland Mansions (spacing 80, separation 20, salt 10387319, triangular — Dark Forest only)
         scanRandomSpread(seed, 80, 20, 10387319, true, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 7;
             int bz = (cz << 4) + 7;
@@ -192,18 +302,25 @@ public final class ClientSeedStructureLocator {
             }
         });
 
-        // 6. Pillager Outposts (spacing 32, separation 8, salt 165745296, linear)
+        // Pillager Outposts (spacing 32, separation 8, salt 165745296, linear — LEGACY_TYPE_1 0.2F + 10-chunk Village ExclusionZone + HAS_PILLAGER_OUTPOST)
         scanRandomSpread(seed, 32, 8, 165745296, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness > -0.11 && !c.isRiver() && c.vegetation < 0.20) {
+            // Vanilla StructurePlacement#legacyPillagerOutpostReducer (frequency = 0.2F)
+            int i = cx >> 4;
+            int j = cz >> 4;
+            Random freqRng = new Random((long) (i ^ (j << 4)) ^ seed);
+            freqRng.nextInt();
+            if (freqRng.nextInt(5) != 0) return;
+            // Vanilla ExclusionZone(BuiltinStructureSets.VILLAGES, 10)
+            if (hasVillagePlacementInRange(seed, cx, cz, 10)) return;
+            if (PILLAGER_OUTPOST_BIOMES.contains(climate.sampleBiome(bx, bz))) {
                 putUnique(out, "minecraft:pillager_outpost", "Pillager Outpost", "settlement", bx, 72, bz, "PO", 8);
             }
         });
 
-        // 7. Desert Pyramids (spacing 32, separation 8, salt 14357617, linear — Desert only)
+        // Desert Pyramids (spacing 32, separation 8, salt 14357617, linear — Desert only)
         scanRandomSpread(seed, 32, 8, 14357617, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
@@ -213,7 +330,7 @@ public final class ClientSeedStructureLocator {
             }
         });
 
-        // 8. Jungle Temples (spacing 32, separation 8, salt 14357619, linear — Jungle / Bamboo Jungle)
+        // Jungle Temples (spacing 32, separation 8, salt 14357619, linear — Jungle / Bamboo Jungle)
         scanRandomSpread(seed, 32, 8, 14357619, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
@@ -224,7 +341,7 @@ public final class ClientSeedStructureLocator {
             }
         });
 
-        // 9. Swamp Huts (spacing 32, separation 8, salt 14357620, linear — Swamp only)
+        // Swamp Huts (spacing 32, separation 8, salt 14357620, linear — Swamp only)
         scanRandomSpread(seed, 32, 8, 14357620, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
@@ -234,29 +351,27 @@ public final class ClientSeedStructureLocator {
             }
         });
 
-        // 10. Trail Ruins (spacing 34, separation 8, salt 83469867, linear)
+        // Trail Ruins (spacing 34, separation 8, salt 83469867, linear — exact BiomeTags.HAS_TRAIL_RUINS)
         scanRandomSpread(seed, 34, 8, 83469867, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness > -0.11 && !c.isRiver() && c.temperature < 0.25 && c.vegetation > 0.05) {
+            if (TRAIL_RUINS_BIOMES.contains(climate.sampleBiome(bx, bz))) {
                 putUnique(out, "minecraft:trail_ruins", "Trail Ruins", "ruin", bx, 60, bz, "TR", 6);
             }
         });
 
-        // 11. Shipwrecks (spacing 24, separation 4, salt 165745295, linear — ocean / coast)
+        // Shipwrecks (spacing 24, separation 4, salt 165745295, linear — exact IS_OCEAN / IS_BEACH)
         scanRandomSpread(seed, 24, 4, 165745295, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness < -0.15) {
+            if (SHIPWRECK_BIOMES.contains(climate.sampleBiome(bx, bz))) {
                 putUnique(out, "minecraft:shipwreck", "Shipwreck", "ruin", bx, 58, bz, "SW", 9);
             }
         });
 
-        // 12. Ruined Portals (spacing 40, separation 15, salt 34222645, linear)
+        // Ruined Portals (spacing 40, separation 15, salt 34222645, linear)
         scanRandomSpread(seed, 40, 15, 34222645, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
@@ -264,8 +379,57 @@ public final class ClientSeedStructureLocator {
             putUnique(out, "minecraft:ruined_portal", "Ruined Portal", "ruin", bx, 66, bz, "RP", 5);
         });
 
-        // 13. Strongholds (vanilla 128 concentric rings + 112-block land snapping)
-        scanStrongholds(seed, climate, centerBlockX, centerBlockZ, maxDistSq, out);
+        // Strongholds (exact vanilla 128 concentric rings + BiomeSource.findBiomeHorizontal, cached per seed)
+        scanStrongholds(climate, centerBlockX, centerBlockZ, maxDistSq, out);
+    }
+
+    private static boolean hasOceanMonumentSurrounding(OverworldClimate climate, int blockX, int blockZ) {
+        int minQx = (blockX - 29) >> 2;
+        int maxQx = (blockX + 29) >> 2;
+        int minQz = (blockZ - 29) >> 2;
+        int maxQz = (blockZ + 29) >> 2;
+
+        // Check perimeter first for fast rejection on coastal chunks
+        for (int qx = minQx; qx <= maxQx; qx++) {
+            if (!MONUMENT_SURROUNDING_BIOMES.contains(climate.sampleBiome(qx << 2, minQz << 2))) return false;
+            if (!MONUMENT_SURROUNDING_BIOMES.contains(climate.sampleBiome(qx << 2, maxQz << 2))) return false;
+        }
+        for (int qz = minQz + 1; qz < maxQz; qz++) {
+            if (!MONUMENT_SURROUNDING_BIOMES.contains(climate.sampleBiome(minQx << 2, qz << 2))) return false;
+            if (!MONUMENT_SURROUNDING_BIOMES.contains(climate.sampleBiome(maxQx << 2, qz << 2))) return false;
+        }
+        for (int qz = minQz + 1; qz < maxQz; qz++) {
+            for (int qx = minQx + 1; qx < maxQx; qx++) {
+                if (!MONUMENT_SURROUNDING_BIOMES.contains(climate.sampleBiome(qx << 2, qz << 2))) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasVillagePlacementInRange(long worldSeed, int cx, int cz, int chunkRange) {
+        final int spacing = 34;
+        final int bound = 34 - 8;
+        final int salt = 10387312;
+        int minRx = Math.floorDiv(cx - chunkRange, spacing);
+        int maxRx = Math.floorDiv(cx + chunkRange, spacing);
+        int minRz = Math.floorDiv(cz - chunkRange, spacing);
+        int maxRz = Math.floorDiv(cz + chunkRange, spacing);
+
+        for (int rx = minRx; rx <= maxRx; rx++) {
+            for (int rz = minRz; rz <= maxRz; rz++) {
+                long regionSeed = (long) rx * 341873128712L
+                    + (long) rz * 132897987541L
+                    + worldSeed
+                    + (long) salt;
+                Random rng = new Random(regionSeed);
+                int vx = rx * spacing + rng.nextInt(bound);
+                int vz = rz * spacing + rng.nextInt(bound);
+                if (Math.abs(vx - cx) <= chunkRange && Math.abs(vz - cz) <= chunkRange) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static void scanNether(
@@ -283,22 +447,24 @@ public final class ClientSeedStructureLocator {
         long mulA = baseSeedRng.nextLong();
         long mulB = baseSeedRng.nextLong();
 
-        // Nether Complexes: spacing 27, separation 4, salt 30084232 (2/5 Fortress, 3/5 Bastion Remnant)
+        // Nether Complexes: spacing 27, separation 4, salt 30084232 (weight 2 Fortress, weight 3 Bastion)
+        // Vanilla ChunkGenerator#createStructures falls back to Fortress if Bastion is rejected in Basalt Deltas!
         scanRandomSpread(seed, 27, 4, 30084232, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            // Vanilla WorldgenRandom#setLargeFeatureSeed(seed, cx, cz)
             Random typeRng = new Random(((long) cx * mulA) ^ ((long) cz * mulB) ^ seed);
             if (typeRng.nextInt(5) < 2) {
                 putUnique(out, "minecraft:fortress", "Nether Fortress", "nether", bx, 64, bz, "NF", 4);
             } else if (!netherClimate.isBasaltDeltas(bx, bz)) {
                 putUnique(out, "minecraft:bastion_remnant", "Bastion Remnant", "nether", bx, 64, bz, "BR", 6);
+            } else {
+                putUnique(out, "minecraft:fortress", "Nether Fortress", "nether", bx, 64, bz, "NF", 4);
             }
         });
 
-        // Nether Ruined Portals: spacing 25, separation 10, salt 34222645
-        scanRandomSpread(seed, 25, 10, 34222645, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
+        // Nether Ruined Portals: BuiltinStructureSets.RUINED_PORTALS (spacing 40, separation 15, salt 34222645)
+        scanRandomSpread(seed, 40, 15, 34222645, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
@@ -318,85 +484,27 @@ public final class ClientSeedStructureLocator {
     ) {
         EndTerrain endTerrain = getEndTerrain(seed);
 
-        // End Cities: spacing 20, separation 11, salt 10387313, triangular (outer islands >= 1024 blocks)
+        // End Cities: spacing 20, separation 11, salt 10387313, triangular (outer islands > 1024 blocks)
         scanRandomSpread(seed, 20, 11, 10387313, true, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
-            if ((long) cx * cx + (long) cz * cz < 4096L) return;
-            int bx = (cx << 4) + 8;
-            int bz = (cz << 4) + 8;
+            if ((long) cx * cx + (long) cz * cz <= 4096L) return;
+            int bx = (cx << 4) + 7;
+            int bz = (cz << 4) + 7;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            if (!endTerrain.isOuterIsland(bx, bz)) return;
+            if (!endTerrain.canSpawnEndCity(cx, cz)) return;
             putUnique(out, "minecraft:end_city", "End City", "end", bx, 64, bz, "EC", 13);
         });
     }
 
     private static void scanStrongholds(
-        long seed,
         OverworldClimate climate,
         int centerBlockX,
         int centerBlockZ,
         long maxDistSq,
         Map<String, StructureEntry> out
     ) {
-        Random rng = new Random(seed);
-        double angle = rng.nextDouble() * Math.PI * 2.0;
-        int distance = 32;
-        int spread = 3;
-        int count = 128;
-        int ring = 0;
-        int indexInRing = 0;
-        int ringCount = spread;
-
-        for (int i = 0; i < count; i++) {
-            double radiusChunks = (4.0 * distance + distance * ring * 6.0)
-                + (rng.nextDouble() - 0.5) * (distance * 2.5);
-            int cx = (int) Math.round(Math.cos(angle) * radiusChunks);
-            int cz = (int) Math.round(Math.sin(angle) * radiusChunks);
-            int bx = (cx << 4) + 8;
-            int bz = (cz << 4) + 8;
-
-            // Snap Stronghold to nearest valid land biome within 112 blocks (7 chunks)
-            int[] snapped = snapStrongholdToLand(climate, bx, bz);
-            bx = snapped[0];
-            bz = snapped[1];
-
-            if (withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) {
-                putUnique(out, "minecraft:stronghold", "Stronghold", "dungeon", bx, 24, bz, "SH", 5);
-            }
-
-            angle += (Math.PI * 2.0) / ringCount;
-            indexInRing++;
-            if (indexInRing == ringCount) {
-                ring++;
-                indexInRing = 0;
-                ringCount += 2 * ringCount / (ring + 1);
-                ringCount = Math.min(ringCount, count - i - 1);
-                angle += rng.nextDouble() * Math.PI * 2.0;
-            }
-        }
-    }
-
-    private static int[] snapStrongholdToLand(OverworldClimate climate, int originX, int originZ) {
-        ClimateSample initial = climate.sample(originX, originZ);
-        if (initial.continentalness >= -0.11 && !initial.isRiver()) {
-            return new int[] { originX, originZ };
-        }
-        for (int r = 1; r <= 7; r++) {
-            int step = r * 16;
-            for (int dx = -r; dx <= r; dx++) {
-                for (int dz = -r; dz <= r; dz++) {
-                    if (Math.abs(dx) != r && Math.abs(dz) != r) continue;
-                    int tx = originX + dx * 16;
-                    int tz = originZ + dz * 16;
-                    if (dx * dx + dz * dz > 49) continue;
-                    ClimateSample s = climate.sample(tx, tz);
-                    if (s.continentalness >= -0.11 && !s.isRiver()) {
-                        return new int[] { tx, tz };
-                    }
-                }
-            }
-            if (step > 112) break;
-        }
-        return new int[] { originX, originZ };
+        climate.visitStrongholdsInRange(centerBlockX, centerBlockZ, maxDistSq, (bx, bz) -> {
+            putUnique(out, "minecraft:stronghold", "Stronghold", "dungeon", bx, 24, bz, "SH", 5);
+        });
     }
 
     @FunctionalInterface
@@ -495,66 +603,107 @@ public final class ClientSeedStructureLocator {
         double continentalness,
         double erosion,
         double ridge
-    ) {
-        boolean isRiver() {
-            return continentalness >= -0.15 && Math.abs(ridge) < 0.042 && erosion > -0.35;
-        }
-    }
+    ) {}
 
     private static final class NetherClimate {
+        private static final Climate.ParameterList<ResourceKey<Biome>> NETHER_BIOMES =
+            MultiNoiseBiomeSourceParameterList.knownPresets().get(MultiNoiseBiomeSourceParameterList.Preset.NETHER);
+
+        private final NormalNoise shift;
         private final NormalNoise temperature;
-        private final NormalNoise humidity;
+        private final NormalNoise vegetation;
 
         NetherClimate(long worldSeed) {
             PositionalRandomFactory factory = new XoroshiroRandomSource(worldSeed).forkPositional();
-            this.temperature = NormalNoise.create(factory.fromHashOf("minecraft:temperature"), -7, 1.0, 1.0);
-            this.humidity = NormalNoise.create(factory.fromHashOf("minecraft:vegetation"), -7, 1.0, 1.0);
+            this.shift = NormalNoise.create(factory.fromHashOf("minecraft:offset"), -3, 1.0, 1.0, 1.0, 0.0);
+            this.temperature = NormalNoise.create(factory.fromHashOf("minecraft:temperature"), -10, 1.5, 0.0, 1.0, 0.0, 0.0, 0.0);
+            this.vegetation = NormalNoise.create(factory.fromHashOf("minecraft:vegetation"), -8, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0);
+        }
+
+        ResourceKey<Biome> sampleBiome(int blockX, int blockZ, float[] heights, int idx) {
+            double qx = blockX >> 2;
+            double qz = blockZ >> 2;
+            double wx = qx + this.shift.getValue(qx, 0.0, qz) * 4.0;
+            double wz = qz + this.shift.getValue(qz, qx, 0.0) * 4.0;
+            double t = this.temperature.getValue(wx, 0.0, wz);
+            double h = this.vegetation.getValue(wx, 0.0, wz);
+            if (heights != null) {
+                heights[idx] = (float) (t * 0.45 + h * 0.35);
+            }
+            return NETHER_BIOMES.findValue(Climate.target((float) t, (float) h, 0.0f, 0.0f, 0.0f, 0.0f));
         }
 
         // 0 = Nether Wastes, 1 = Soul Sand Valley, 2 = Crimson Forest, 3 = Warped Forest, 4 = Basalt Deltas
         int sampleBiomeIndex(int blockX, int blockZ, float[] heights, int idx) {
-            double qx = blockX >> 2;
-            double qz = blockZ >> 2;
-            double t = this.temperature.getValue(qx, 0.0, qz);
-            double h = this.humidity.getValue(qx, 0.0, qz);
-            if (heights != null) {
-                heights[idx] = (float) (t * 0.45 + h * 0.35);
-            }
-            // Nearest-point match against Vanilla Nether MultiNoiseBiomeSource points
-            double dWastes = t * t + h * h;
-            double dSoul = t * t + (h + 0.5) * (h + 0.5);
-            double dCrimson = (t - 0.4) * (t - 0.4) + h * h;
-            double dWarped = t * t + (h - 0.5) * (h - 0.5);
-            double dBasalt = (t + 0.5) * (t + 0.5) + h * h;
-
-            int best = 0;
-            double bestDist = dWastes;
-            if (dSoul < bestDist) { bestDist = dSoul; best = 1; }
-            if (dCrimson < bestDist) { bestDist = dCrimson; best = 2; }
-            if (dWarped < bestDist) { bestDist = dWarped; best = 3; }
-            if (dBasalt < bestDist) { best = 4; }
-            return best;
+            ResourceKey<Biome> biome = sampleBiome(blockX, blockZ, heights, idx);
+            if (biome == Biomes.SOUL_SAND_VALLEY) return 1;
+            if (biome == Biomes.CRIMSON_FOREST) return 2;
+            if (biome == Biomes.WARPED_FOREST) return 3;
+            if (biome == Biomes.BASALT_DELTAS) return 4;
+            return 0;
         }
 
         boolean isBasaltDeltas(int blockX, int blockZ) {
-            return sampleBiomeIndex(blockX, blockZ, null, 0) == 4;
+            return sampleBiome(blockX, blockZ, null, 0) == Biomes.BASALT_DELTAS;
         }
     }
 
     private static final class EndTerrain {
-        private final NormalNoise islandNoise;
+        private final SimplexNoise islandNoise;
 
         EndTerrain(long worldSeed) {
-            PositionalRandomFactory factory = new XoroshiroRandomSource(worldSeed).forkPositional();
-            this.islandNoise = NormalNoise.create(factory.fromHashOf("minecraft:ridge"), -6, 1.0, 1.0);
+            // Exact vanilla DensityFunctions.EndIslandDensityFunction(worldSeed)
+            RandomSource rng = new LegacyRandomSource(worldSeed);
+            rng.consumeCount(17292);
+            this.islandNoise = new SimplexNoise(rng);
+        }
+
+        private float getHeightValue(int x, int z) {
+            int i = x / 2;
+            int j = z / 2;
+            int k = x % 2;
+            int l = z % 2;
+            float f = 100.0F - (float) Math.sqrt((double) (x * x + z * z)) * 8.0F;
+            f = Math.max(-100.0F, Math.min(80.0F, f));
+
+            for (int i1 = -12; i1 <= 12; i1++) {
+                for (int j1 = -12; j1 <= 12; j1++) {
+                    long k1 = (long) (i + i1);
+                    long l1 = (long) (j + j1);
+                    if (k1 * k1 + l1 * l1 > 4096L && this.islandNoise.getValue((double) k1, (double) l1) < -0.9F) {
+                        float f1 = (Math.abs((float) k1) * 3439.0F + Math.abs((float) l1) * 147.0F) % 13.0F + 9.0F;
+                        float f2 = (float) (k - i1 * 2);
+                        float f3 = (float) (l - j1 * 2);
+                        float f4 = 100.0F - (float) Math.sqrt(f2 * f2 + f3 * f3) * f1;
+                        f4 = Math.max(-100.0F, Math.min(80.0F, f4));
+                        if (f4 > f) {
+                            f = f4;
+                        }
+                    }
+                }
+            }
+            return f;
         }
 
         double sampleDensity(int blockX, int blockZ) {
-            return this.islandNoise.getValue(blockX >> 2, 0.0, blockZ >> 2);
+            return ((double) getHeightValue(blockX / 8, blockZ / 8) - 8.0) / 128.0;
         }
 
-        boolean isOuterIsland(int blockX, int blockZ) {
-            return sampleDensity(blockX, blockZ) > -0.08;
+        boolean canSpawnEndCity(int cx, int cz) {
+            // 1. Exact vanilla TheEndBiomeSource check: HAS_END_CITY = END_HIGHLANDS (> 0.25) or END_MIDLANDS (>= -0.0625)
+            int j1 = (cx * 2 + 1) * 8;
+            int k1 = (cz * 2 + 1) * 8;
+            double erosion = sampleDensity(j1, k1);
+            if (erosion < -0.0625) {
+                return false;
+            }
+            // 2. EndCityStructure requires lowest corner of 5x5 footprint around (cx*16+7, cz*16+7) to reach Y >= 60
+            int bx = (cx << 4) + 7;
+            int bz = (cz << 4) + 7;
+            return getHeightValue((bx - 5) / 8, (bz - 5) / 8) >= 0.0F
+                && getHeightValue((bx + 5) / 8, (bz - 5) / 8) >= 0.0F
+                && getHeightValue((bx - 5) / 8, (bz + 5) / 8) >= 0.0F
+                && getHeightValue((bx + 5) / 8, (bz + 5) / 8) >= 0.0F;
         }
     }
 
@@ -572,14 +721,20 @@ public final class ClientSeedStructureLocator {
                 false
             );
 
+        private final long worldSeed;
         private final NormalNoise shift;
         private final NormalNoise temperature;
         private final NormalNoise vegetation;
         private final NormalNoise continentalness;
         private final NormalNoise erosion;
         private final NormalNoise ridge;
+        private final int[] strongholdRoughChunkX = new int[128];
+        private final int[] strongholdRoughChunkZ = new int[128];
+        private final long[] strongholdForkSeeds = new long[128];
+        private final int[][] strongholdSnapped = new int[128][];
 
         OverworldClimate(long worldSeed) {
+            this.worldSeed = worldSeed;
             PositionalRandomFactory factory = new XoroshiroRandomSource(worldSeed).forkPositional();
             this.shift = NormalNoise.create(factory.fromHashOf("minecraft:offset"), -3, 1.0, 1.0, 1.0, 0.0);
             this.temperature = NormalNoise.create(factory.fromHashOf("minecraft:temperature"), -10, 1.5, 0.0, 1.0, 0.0, 0.0, 0.0);
@@ -587,6 +742,102 @@ public final class ClientSeedStructureLocator {
             this.continentalness = NormalNoise.create(factory.fromHashOf("minecraft:continentalness"), -9, 1.0, 1.0, 2.0, 2.0, 2.0, 1.0, 1.0, 1.0, 1.0);
             this.erosion = NormalNoise.create(factory.fromHashOf("minecraft:erosion"), -9, 1.0, 1.0, 0.0, 1.0, 1.0);
             this.ridge = NormalNoise.create(factory.fromHashOf("minecraft:ridge"), -7, 1.0, 2.0, 1.0, 0.0, 0.0, 0.0);
+            initStrongholdRings();
+        }
+
+        private void initStrongholdRings() {
+            // Exact vanilla ChunkGeneratorStructureState#generateRingPositions ring coordinates + forked RNG seeds
+            final int distance = 32;
+            final int count = 128;
+            int spread = 3;
+            RandomSource rng = new LegacyRandomSource(this.worldSeed);
+            double angle = rng.nextDouble() * Math.PI * 2.0;
+            int inRing = 0;
+            int ring = 0;
+
+            for (int i = 0; i < count; i++) {
+                double dist = (double) (4 * distance + distance * ring * 6)
+                    + (rng.nextDouble() - 0.5) * (double) distance * 2.5;
+                this.strongholdRoughChunkX[i] = (int) Math.round(Math.cos(angle) * dist);
+                this.strongholdRoughChunkZ[i] = (int) Math.round(Math.sin(angle) * dist);
+                // LegacyRandomSource#fork() consumes exactly one nextLong()
+                this.strongholdForkSeeds[i] = rng.nextLong();
+
+                angle += (Math.PI * 2.0) / (double) spread;
+                if (++inRing == spread) {
+                    ring++;
+                    inRing = 0;
+                    spread += 2 * spread / (ring + 1);
+                    spread = Math.min(spread, count - i);
+                    angle += rng.nextDouble() * Math.PI * 2.0;
+                }
+            }
+        }
+
+        void visitStrongholdsInRange(int centerBlockX, int centerBlockZ, long maxDistSq, ChunkVisitor visitor) {
+            double maxDist = Math.sqrt((double) maxDistSq) + 160.0;
+            long broadMaxDistSq = (long) (maxDist * maxDist);
+
+            for (int i = 0; i < 128; i++) {
+                int roughBx = (this.strongholdRoughChunkX[i] << 4) + 8;
+                int roughBz = (this.strongholdRoughChunkZ[i] << 4) + 8;
+                long rdx = roughBx - centerBlockX;
+                long rdz = roughBz - centerBlockZ;
+                if (rdx * rdx + rdz * rdz > broadMaxDistSq) continue;
+
+                int[] pos = getOrSnapStronghold(i);
+                if (withinRadius(pos[0], pos[1], centerBlockX, centerBlockZ, maxDistSq)) {
+                    visitor.visit(pos[0], pos[1]);
+                }
+            }
+        }
+
+        private int[] getOrSnapStronghold(int index) {
+            int[] existing = this.strongholdSnapped[index];
+            if (existing != null) {
+                return existing;
+            }
+            synchronized (this.strongholdSnapped) {
+                if (this.strongholdSnapped[index] != null) {
+                    return this.strongholdSnapped[index];
+                }
+                int k1 = this.strongholdRoughChunkX[index];
+                int l1 = this.strongholdRoughChunkZ[index];
+                RandomSource forked = new LegacyRandomSource(this.strongholdForkSeeds[index]);
+
+                int originX = (k1 << 4) + 8;
+                int originZ = (l1 << 4) + 8;
+                int qOriginX = originX >> 2;
+                int qOriginZ = originZ >> 2;
+                int qRadius = 112 >> 2; // 28 quarts
+
+                int bestBx = originX;
+                int bestBz = originZ;
+                boolean hasMatch = false;
+                int foundCount = 0;
+
+                for (int dz = -qRadius; dz <= qRadius; dz++) {
+                    for (int dx = -qRadius; dx <= qRadius; dx++) {
+                        int qx = qOriginX + dx;
+                        int qz = qOriginZ + dz;
+                        ResourceKey<Biome> biome = sampleBiomeAtY(qx << 2, 0, qz << 2);
+                        if (STRONGHOLD_BIASED_BIOMES.contains(biome)) {
+                            if (!hasMatch || forked.nextInt(foundCount + 1) == 0) {
+                                bestBx = qx << 2;
+                                bestBz = qz << 2;
+                                hasMatch = true;
+                            }
+                            foundCount++;
+                        }
+                    }
+                }
+
+                int resChunkX = hasMatch ? (bestBx >> 4) : k1;
+                int resChunkZ = hasMatch ? (bestBz >> 4) : l1;
+                int[] snapped = new int[] { (resChunkX << 4) + 4, (resChunkZ << 4) + 4 };
+                this.strongholdSnapped[index] = snapped;
+                return snapped;
+            }
         }
 
         ClimateSample sample(int blockX, int blockZ) {
@@ -801,7 +1052,7 @@ public final class ClientSeedStructureLocator {
                     } else {
                         double island = endTerrain.sampleDensity(bx, bz);
                         heights[idx] = (float) island;
-                        if (island > -0.08) {
+                        if (island >= -0.0625) {
                             outColors[idx] = island > 0.25 ? 0xFFE3DC9F : 0xFFCFC78F;
                         } else {
                             waterFlags[idx] = true;
@@ -842,7 +1093,6 @@ public final class ClientSeedStructureLocator {
 
                 float shade;
                 if (touchesEdge) {
-                    // Subtle dark coastline ink on land edges, soft coastal highlight on shallow water edge
                     shade = isWater ? 1.12f : 0.86f;
                 } else if (!isWater) {
                     float h = heights[idx];
@@ -863,12 +1113,28 @@ public final class ClientSeedStructureLocator {
         int r = Math.clamp(Math.round(((argb >> 16) & 0xFF) * factor), 0, 255);
         int g = Math.clamp(Math.round(((argb >> 8) & 0xFF) * factor), 0, 255);
         int b = Math.clamp(Math.round((argb & 0xFF) * factor), 0, 255);
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
+        return (argb & 0xFF000000) | (r << 16) | (g << 8) | b;
     }
 
-    public static int sampleBiomeMapColor(long seed, String dimensionId, int blockX, int blockZ) {
-        int[] single = new int[1];
-        fillBiomeTileBuffer(seed, dimensionId, blockX, blockZ, 1.0, 1, 1, single);
-        return single[0];
+    public static int sampleBiomeColor(long seed, String dimensionId, int blockX, int blockZ) {
+        String dim = dimensionId == null ? "minecraft:overworld" : dimensionId.toLowerCase();
+        if (dim.contains("nether")) {
+            int biome = getNetherClimate(seed).sampleBiomeIndex(blockX, blockZ, null, 0);
+            return switch (biome) {
+                case 1 -> 0xFF473D37;
+                case 2 -> 0xFF842230;
+                case 3 -> 0xFF1F6662;
+                case 4 -> 0xFF41444C;
+                default -> 0xFF632828;
+            };
+        }
+        if (dim.contains("end")) {
+            long distSq = (long) blockX * blockX + (long) blockZ * blockZ;
+            if (distSq < 25600L) return 0xFFE0D9A2;
+            if (distSq < 1048576L) return 0xFF140E20;
+            double island = getEndTerrain(seed).sampleDensity(blockX, blockZ);
+            return island >= -0.0625 ? (island > 0.25 ? 0xFFE3DC9F : 0xFFCFC78F) : 0xFF171026;
+        }
+        return getClimate(seed).sampleColor(blockX, blockZ);
     }
 }
