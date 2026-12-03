@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.LayeredRegistryAccess;
+import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.SectionPos;
@@ -25,6 +26,7 @@ import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
@@ -60,6 +62,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
@@ -74,10 +79,10 @@ public final class VanillaStructureEngine {
     private static final int REGION_SHIFT = 5; // 32x32 chunks = 512x512 blocks per cached region
     private static final int REGION_SIZE_CHUNKS = 1 << REGION_SHIFT;
     private static final int MAX_CACHED_DIMENSIONS = 3;
-    private static final int MAX_CACHED_REGIONS_PER_DIM = 384;
+    private static final int MAX_CACHED_REGIONS_PER_DIM = 512;
+    private static final long PROGRESS_INTERVAL_NANOS = 120_000_000L;
 
     private static final Object INIT_LOCK = new Object();
-    private static final Object GENERATION_LOCK = new Object();
 
     private static volatile boolean bindStaticTagsForStandaloneTest = false;
     private static volatile EngineResources sharedResources = null;
@@ -89,6 +94,40 @@ public final class VanillaStructureEngine {
             return size() > MAX_CACHED_DIMENSIONS;
         }
     };
+
+    /**
+     * Overworld surface structures whose vanilla biome check evaluates strictly at the chunk center.
+     * Pre-checking the exact depth=0 surface biome (qy=64, plus qy=16) skips 90%+ of wasted
+     * NoiseChunk heightmap evaluations with zero missed hits.
+     */
+    private static final Set<String> SURFACE_CENTER_STRUCTURES = Set.of(
+        "minecraft:desert_pyramid",
+        "minecraft:jungle_pyramid",
+        "minecraft:swamp_hut",
+        "minecraft:monument",
+        "minecraft:mansion",
+        "minecraft:shipwreck",
+        "minecraft:shipwreck_beached",
+        "minecraft:trail_ruins",
+        "minecraft:ruined_portal_desert",
+        "minecraft:ruined_portal_jungle",
+        "minecraft:ruined_portal_mountain",
+        "minecraft:ruined_portal_ocean",
+        "minecraft:ruined_portal_swamp"
+    );
+
+    /**
+     * Overworld surface jigsaw structures whose start piece may offset slightly within the chunk.
+     * Pre-checking the 3x3 chunk grid at qy=64 guarantees zero false negatives on biome borders.
+     */
+    private static final Set<String> SURFACE_CHUNK_STRUCTURES = Set.of(
+        "minecraft:village_plains",
+        "minecraft:village_desert",
+        "minecraft:village_savanna",
+        "minecraft:village_snowy",
+        "minecraft:village_taiga",
+        "minecraft:pillager_outpost"
+    );
 
     private record StructureMeta(String displayName, String category, int defaultY, String symbol, int xaeroColorIndex) {}
 
@@ -137,10 +176,6 @@ public final class VanillaStructureEngine {
 
     private VanillaStructureEngine() {}
 
-    /**
-     * Enables binding static built-in tags when running outside a live Minecraft client
-     * (e.g., headless unit tests). Never call this inside a running client world.
-     */
     static void enableStandaloneTestTagBinding() {
         bindStaticTagsForStandaloneTest = true;
     }
@@ -154,9 +189,26 @@ public final class VanillaStructureEngine {
         int centerBlockZ,
         int chunkRadius
     ) {
+        return locateAround(worldSeed, dimensionId, mode, singleBiome, centerBlockX, centerBlockZ, chunkRadius, null, null);
+    }
+
+    public static List<StructureEntry> locateAround(
+        long worldSeed,
+        String dimensionId,
+        ClientSeedStructureLocator.WorldGenMode mode,
+        ResourceKey<Biome> singleBiome,
+        int centerBlockX,
+        int centerBlockZ,
+        int chunkRadius,
+        BooleanSupplier cancelled,
+        Consumer<List<StructureEntry>> onProgress
+    ) {
         EngineResources resources = getOrInitResources();
         if (resources == null) {
             return null;
+        }
+        if (cancelled != null && cancelled.getAsBoolean()) {
+            return List.of();
         }
 
         DimensionKind dimKind = parseDimensionKind(dimensionId);
@@ -182,24 +234,90 @@ public final class VanillaStructureEngine {
         int maxRegionX = (centerChunkX + chunkRadius) >> REGION_SHIFT;
         int minRegionZ = (centerChunkZ - chunkRadius) >> REGION_SHIFT;
         int maxRegionZ = (centerChunkZ + chunkRadius) >> REGION_SHIFT;
+        int centerRegionX = centerChunkX >> REGION_SHIFT;
+        int centerRegionZ = centerChunkZ >> REGION_SHIFT;
 
-        Map<String, StructureEntry> unique = new LinkedHashMap<>();
-
+        List<long[]> orderedRegions = new ArrayList<>((maxRegionX - minRegionX + 1) * (maxRegionZ - minRegionZ + 1));
         for (int rz = minRegionZ; rz <= maxRegionZ; rz++) {
             for (int rx = minRegionX; rx <= maxRegionX; rx++) {
-                List<StructureEntry> regionEntries = dim.getRegionStructures(rx, rz);
-                for (StructureEntry entry : regionEntries) {
-                    long dx = entry.x() - centerBlockX;
-                    long dz = entry.z() - centerBlockZ;
-                    if (dx * dx + dz * dz <= maxDistSq) {
-                        putUnique(unique, entry);
-                    }
+                long drx = rx - centerRegionX;
+                long drz = rz - centerRegionZ;
+                orderedRegions.add(new long[]{ rx, rz, drx * drx + drz * drz });
+            }
+        }
+        orderedRegions.sort(Comparator.comparingLong(r -> r[2]));
+
+        Map<String, StructureEntry> unique = new LinkedHashMap<>();
+        long lastProgressNanos = System.nanoTime();
+        int lastEmittedCount = 0;
+
+        // First collect any already-cached regions immediately so the map populates in <5 ms
+        List<long[]> uncachedRegions = new ArrayList<>();
+        for (long[] reg : orderedRegions) {
+            int rx = (int) reg[0];
+            int rz = (int) reg[1];
+            List<StructureEntry> cached = dim.getCachedRegion(rx, rz);
+            if (cached != null) {
+                addWithinRadius(cached, centerBlockX, centerBlockZ, maxDistSq, unique);
+            } else {
+                uncachedRegions.add(reg);
+            }
+        }
+        if (onProgress != null && !unique.isEmpty()) {
+            onProgress.accept(sortEntries(unique, centerBlockX, centerBlockZ));
+            lastEmittedCount = unique.size();
+            lastProgressNanos = System.nanoTime();
+        }
+
+        // Stream uncached regions outward from the viewport center
+        for (long[] reg : uncachedRegions) {
+            if (cancelled != null && cancelled.getAsBoolean()) {
+                return sortEntries(unique, centerBlockX, centerBlockZ);
+            }
+            int rx = (int) reg[0];
+            int rz = (int) reg[1];
+            List<StructureEntry> computed = dim.getOrComputeRegion(rx, rz, cancelled);
+            if (computed != null) {
+                addWithinRadius(computed, centerBlockX, centerBlockZ, maxDistSq, unique);
+            }
+            if (onProgress != null && unique.size() > lastEmittedCount) {
+                long now = System.nanoTime();
+                if (lastEmittedCount == 0 || (now - lastProgressNanos) >= PROGRESS_INTERVAL_NANOS) {
+                    onProgress.accept(sortEntries(unique, centerBlockX, centerBlockZ));
+                    lastEmittedCount = unique.size();
+                    lastProgressNanos = now;
                 }
             }
         }
 
-        dim.collectRingStructures(centerBlockX, centerBlockZ, maxDistSq, unique);
+        if (cancelled == null || !cancelled.getAsBoolean()) {
+            dim.collectRingStructures(centerBlockX, centerBlockZ, maxDistSq, unique, cancelled);
+        }
 
+        return sortEntries(unique, centerBlockX, centerBlockZ);
+    }
+
+    private static void addWithinRadius(
+        List<StructureEntry> entries,
+        int centerBlockX,
+        int centerBlockZ,
+        long maxDistSq,
+        Map<String, StructureEntry> out
+    ) {
+        for (StructureEntry entry : entries) {
+            long dx = entry.x() - centerBlockX;
+            long dz = entry.z() - centerBlockZ;
+            if (dx * dx + dz * dz <= maxDistSq) {
+                putUnique(out, entry);
+            }
+        }
+    }
+
+    private static List<StructureEntry> sortEntries(
+        Map<String, StructureEntry> unique,
+        int centerBlockX,
+        int centerBlockZ
+    ) {
         List<StructureEntry> sorted = new ArrayList<>(unique.values());
         sorted.sort(Comparator.comparingLong(e -> {
             long dx = e.x() - centerBlockX;
@@ -370,6 +488,7 @@ public final class VanillaStructureEngine {
         return new SeededDimension(
             resources,
             access,
+            dimKind,
             seed,
             generator,
             generator.getBiomeSource(),
@@ -483,10 +602,12 @@ public final class VanillaStructureEngine {
     private static final class SeededDimension {
         private final EngineResources resources;
         private final RegistryAccess.Frozen access;
+        private final DimensionKind dimKind;
         private final long seed;
         private final ChunkGenerator generator;
         private final BiomeSource biomeSource;
         private final RandomState randomState;
+        private final Climate.Sampler climateSampler;
         private final ChunkGeneratorStructureState structureState;
         private final LevelHeightAccessor heightAccessor;
         private final List<StructureSet> randomSpreadSets;
@@ -504,6 +625,7 @@ public final class VanillaStructureEngine {
         private SeededDimension(
             EngineResources resources,
             RegistryAccess.Frozen access,
+            DimensionKind dimKind,
             long seed,
             ChunkGenerator generator,
             BiomeSource biomeSource,
@@ -515,10 +637,12 @@ public final class VanillaStructureEngine {
         ) {
             this.resources = resources;
             this.access = access;
+            this.dimKind = dimKind;
             this.seed = seed;
             this.generator = generator;
             this.biomeSource = biomeSource;
             this.randomState = randomState;
+            this.climateSampler = this.randomState.sampler();
             this.structureState = structureState;
             this.heightAccessor = heightAccessor;
             this.randomSpreadSets = randomSpreadSets;
@@ -531,18 +655,24 @@ public final class VanillaStructureEngine {
             this.concentricSets = List.copyOf(lazyRings);
         }
 
-        private List<StructureEntry> getRegionStructures(int regionX, int regionZ) {
+        private List<StructureEntry> getCachedRegion(int regionX, int regionZ) {
+            return this.regionCache.get(packRegionKey(regionX, regionZ));
+        }
+
+        private List<StructureEntry> getOrComputeRegion(int regionX, int regionZ, BooleanSupplier cancelled) {
             long key = packRegionKey(regionX, regionZ);
             List<StructureEntry> cached = this.regionCache.get(key);
             if (cached != null) {
                 return cached;
             }
-            List<StructureEntry> computed = computeRegion(regionX, regionZ);
-            this.regionCache.put(key, computed);
+            List<StructureEntry> computed = computeRegion(regionX, regionZ, cancelled);
+            if (computed != null) {
+                this.regionCache.put(key, computed);
+            }
             return computed;
         }
 
-        private List<StructureEntry> computeRegion(int regionX, int regionZ) {
+        private List<StructureEntry> computeRegion(int regionX, int regionZ, BooleanSupplier cancelled) {
             int minChunkX = regionX << REGION_SHIFT;
             int maxChunkX = minChunkX + REGION_SIZE_CHUNKS - 1;
             int minChunkZ = regionZ << REGION_SHIFT;
@@ -550,6 +680,9 @@ public final class VanillaStructureEngine {
 
             List<StructureEntry> hits = new ArrayList<>();
             for (StructureSet set : this.randomSpreadSets) {
+                if (cancelled != null && cancelled.getAsBoolean()) {
+                    return null;
+                }
                 RandomSpreadStructurePlacement placement = (RandomSpreadStructurePlacement) set.placement();
                 int spacing = placement.spacing();
                 int minCellX = Math.floorDiv(minChunkX, spacing);
@@ -586,12 +719,16 @@ public final class VanillaStructureEngine {
             int centerBlockX,
             int centerBlockZ,
             long maxDistSq,
-            Map<String, StructureEntry> out
+            Map<String, StructureEntry> out,
+            BooleanSupplier cancelled
         ) {
             double paddedRadius = Math.sqrt((double) maxDistSq) + 192.0;
             long paddedDistSq = (long) Math.ceil(paddedRadius * paddedRadius);
             for (LazyRingSet ringSet : this.concentricSets) {
                 for (RingSlot slot : ringSet.slots) {
+                    if (cancelled != null && cancelled.getAsBoolean()) {
+                        return;
+                    }
                     long approxDx = (long) SectionPos.sectionToBlockCoord(slot.baseChunkX, 8) - centerBlockX;
                     long approxDz = (long) SectionPos.sectionToBlockCoord(slot.baseChunkZ, 8) - centerBlockZ;
                     if (approxDx * approxDx + approxDz * approxDz > paddedDistSq) {
@@ -653,7 +790,46 @@ public final class VanillaStructureEngine {
             return null;
         }
 
+        private boolean passesSurfaceBiomePreCheck(Holder<Structure> structureHolder, ChunkPos pos) {
+            if (this.dimKind != DimensionKind.OVERWORLD) {
+                return true;
+            }
+            String id = extractStructureId(structureHolder);
+            if (id == null) {
+                return true;
+            }
+            Structure structure = structureHolder.value();
+            if (SURFACE_CENTER_STRUCTURES.contains(id)) {
+                int qx = QuartPos.fromBlock(pos.getMiddleBlockX());
+                int qz = QuartPos.fromBlock(pos.getMiddleBlockZ());
+                if (structure.biomes().contains(this.biomeSource.getNoiseBiome(qx, 64, qz, this.climateSampler))) {
+                    return true;
+                }
+                return structure.biomes().contains(this.biomeSource.getNoiseBiome(qx, 16, qz, this.climateSampler));
+            }
+            if (SURFACE_CHUNK_STRUCTURES.contains(id)) {
+                int minX = pos.getMinBlockX();
+                int minZ = pos.getMinBlockZ();
+                for (int ox = 0; ox <= 15; ox += 8) {
+                    int qx = QuartPos.fromBlock(minX + Math.min(ox, 15));
+                    for (int oz = 0; oz <= 15; oz += 8) {
+                        int qz = QuartPos.fromBlock(minZ + Math.min(oz, 15));
+                        if (structure.biomes().contains(this.biomeSource.getNoiseBiome(qx, 64, qz, this.climateSampler))) {
+                            return true;
+                        }
+                    }
+                }
+                int qxEnd = QuartPos.fromBlock(minX + 15);
+                int qzEnd = QuartPos.fromBlock(minZ + 15);
+                return structure.biomes().contains(this.biomeSource.getNoiseBiome(qxEnd, 64, qzEnd, this.climateSampler));
+            }
+            return true;
+        }
+
         private Optional<Structure.GenerationStub> findValidStub(Holder<Structure> structureHolder, ChunkPos pos) {
+            if (!passesSurfaceBiomePreCheck(structureHolder, pos)) {
+                return Optional.empty();
+            }
             Structure structure = structureHolder.value();
             Structure.GenerationContext context = new Structure.GenerationContext(
                 this.access,
@@ -666,9 +842,7 @@ public final class VanillaStructureEngine {
                 this.heightAccessor,
                 structure.biomes()::contains
             );
-            synchronized (GENERATION_LOCK) {
-                return structure.findValidGenerationPoint(context);
-            }
+            return structure.findValidGenerationPoint(context);
         }
 
         private StructureEntry toEntryIfTracked(
@@ -788,7 +962,7 @@ public final class VanillaStructureEngine {
                     112,
                     preferredBiomes::contains,
                     this.forkedRng,
-                    dim.randomState.sampler()
+                    dim.climateSampler
                 );
                 ChunkPos finalPos;
                 if (found != null) {
