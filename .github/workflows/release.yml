@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - 'fabric-*'
+      - 'neoforge-*'
     paths-ignore:
       - 'README.md'
       - 'LICENSE'
@@ -38,7 +39,7 @@ jobs:
             MATRIX=$(jq -nc --arg b "${{ github.ref_name }}" '[$b]')
           elif [ -z "$INPUT_BRANCHES" ] || [ "$INPUT_BRANCHES" = "all" ]; then
             MATRIX=$(gh api --paginate "repos/${{ github.repository }}/branches?per_page=100" \
-              --jq '[.[].name | select(startswith("fabric-"))] | sort')
+              --jq '[.[].name | select(startswith("fabric-") or startswith("neoforge-"))] | sort')
           else
             MATRIX=$(jq -nc --arg raw "$INPUT_BRANCHES" \
               '$raw | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))')
@@ -100,7 +101,11 @@ jobs:
           NAME="${{ steps.meta.outputs.archives_name }}"
           SRC_JAR="build/libs/${NAME}-${MOD_VER}.jar"
           OUT_DIR="dist/${MOD_VER}"
-          OUT_JAR="${OUT_DIR}/${NAME}-${MOD_VER}+mc${MC_VER}.jar"
+          if [[ "${{ matrix.branch }}" == neoforge-* ]]; then
+            OUT_JAR="${OUT_DIR}/${NAME}-${MOD_VER}-neoforge+mc${MC_VER}.jar"
+          else
+            OUT_JAR="${OUT_DIR}/${NAME}-${MOD_VER}+mc${MC_VER}.jar"
+          fi
 
           mkdir -p "$OUT_DIR"
           cp "$SRC_JAR" "$OUT_JAR"
@@ -136,7 +141,7 @@ jobs:
               gh release create "$TAG" \
                 --repo "${{ github.repository }}" \
                 --title "Structure Atlas ${MOD_VER}" \
-                --notes "Bundled Fabric builds for Structure Atlas ${MOD_VER}." \
+                --notes "Bundled Fabric and NeoForge builds for Structure Atlas ${MOD_VER}." \
                 "$VER_DIR"/*.jar || \
               gh release upload "$TAG" \
                 --repo "${{ github.repository }}" \
