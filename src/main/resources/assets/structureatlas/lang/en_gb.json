@@ -33,5 +33,11 @@
   "screen.structureatlas.config.hide_looted": "Hide Looted",
   "screen.structureatlas.config.share_looted": "Share Looted",
   "screen.structureatlas.config.reset": "Reset Defaults",
-  "screen.structureatlas.config.done": "Done"
+  "screen.structureatlas.config.done": "Done",
+  "screen.structureatlas.config.world_type": "World Type",
+  "screen.structureatlas.config.world_type.auto": "Auto",
+  "screen.structureatlas.config.world_type.default": "Default",
+  "screen.structureatlas.config.world_type.large_biomes": "Large Biomes",
+  "screen.structureatlas.config.world_type.amplified": "Amplified",
+  "screen.structureatlas.config.world_type.single_biome": "Single Biome"
 }
