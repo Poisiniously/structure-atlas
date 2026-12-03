@@ -44,7 +44,7 @@ public final class StructureMapScreen extends Screen {
     private static final int FILTER_LIST_TOP_OFFSET = 56;
     private static final double MIN_ZOOM = 0.008;
     private static final double MAX_ZOOM = 1.5;
-    private static final int MAX_DYNAMIC_SCAN_CHUNKS = 1024;
+    private static final int MAX_DYNAMIC_SCAN_CHUNKS = 512;
     private static final long TERRAIN_DRAG_INTERVAL_NANOS = 90_000_000L;
     private static final ResourceLocation TERRAIN_TEXTURE_ID = StructureAtlasMod.id("dynamic/terrain_map");
 
@@ -201,6 +201,8 @@ public final class StructureMapScreen extends Screen {
         if (registryId == null) return "";
         String lower = registryId.toLowerCase();
         if (lower.contains("village")) return "village";
+        if (lower.contains("shipwreck")) return "shipwreck";
+        if (lower.contains("ruined_portal") && !lower.contains("nether")) return "ruined_portal";
         int colon = lower.indexOf(':');
         return colon >= 0 ? lower.substring(colon + 1) : lower;
     }
@@ -485,21 +487,43 @@ public final class StructureMapScreen extends Screen {
         final String dimSnapshot = this.dimensionId;
         final int gen = this.scanGeneration.incrementAndGet();
 
+        if (this.structures.isEmpty() && this.statusFeedback.isBlank()) {
+            this.statusFeedback = "Scanning structures...";
+        }
         STRUCTURE_EXECUTOR.execute(() -> {
             if (this.scanGeneration.get() != gen) {
                 return;
             }
-            List<StructureEntry> found = ClientSeedStructureLocator.locateAround(
-                seedSnapshot,
-                dimSnapshot,
-                viewCenterX,
-                viewCenterZ,
-                targetRadius
-            );
-            if (this.scanGeneration.get() == gen) {
-                this.structures = List.copyOf(found);
-                if (this.statusFeedback.endsWith("scanning...")) {
-                    this.statusFeedback = "";
+            try {
+                List<StructureEntry> found = ClientSeedStructureLocator.locateAround(
+                    seedSnapshot,
+                    dimSnapshot,
+                    viewCenterX,
+                    viewCenterZ,
+                    targetRadius,
+                    () -> this.scanGeneration.get() != gen,
+                    partial -> {
+                        if (this.scanGeneration.get() == gen) {
+                            this.structures = List.copyOf(partial);
+                            if (this.statusFeedback.isBlank()
+                                || this.statusFeedback.startsWith("Scanning")
+                                || this.statusFeedback.endsWith("scanning...")) {
+                                this.statusFeedback = "Scanning... (" + partial.size() + " found)";
+                            }
+                        }
+                    }
+                );
+                if (this.scanGeneration.get() == gen) {
+                    this.structures = List.copyOf(found);
+                    if (this.statusFeedback.startsWith("Scanning")
+                        || this.statusFeedback.endsWith("scanning...")) {
+                        this.statusFeedback = "";
+                    }
+                }
+            } catch (Throwable t) {
+                StructureAtlasMod.LOGGER.error("Structure scan failed", t);
+                if (this.scanGeneration.get() == gen) {
+                    this.statusFeedback = "Scan error: " + t.getClass().getSimpleName();
                 }
             }
         });
