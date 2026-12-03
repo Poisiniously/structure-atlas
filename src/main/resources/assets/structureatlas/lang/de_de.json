@@ -22,5 +22,16 @@
   "screen.structureatlas.unmark_looted": "Als ungeplündert markieren",
   "screen.structureatlas.sync_looted": "Synchronisieren",
   "screen.structureatlas.temp_waypoint": "Temporär",
-  "screen.structureatlas.recenter": "Zentrieren"
+  "screen.structureatlas.recenter": "Zentrieren",
+  "screen.structureatlas.config.title": "Structure Atlas Einstellungen",
+  "screen.structureatlas.config.require_shift": "Shift erforderlich",
+  "screen.structureatlas.config.scan_radius": "Suchradius",
+  "screen.structureatlas.config.copy_format": "Kopierformat",
+  "screen.structureatlas.config.chunk_grid": "Chunk-Gitter",
+  "screen.structureatlas.config.auto_dark_mode": "Auto-Dunkelmodus",
+  "screen.structureatlas.config.temp_xaero": "Temp. Xaero-Pins",
+  "screen.structureatlas.config.hide_looted": "Geplünderte ausbl.",
+  "screen.structureatlas.config.share_looted": "Geplünderte teilen",
+  "screen.structureatlas.config.reset": "Zurücksetzen",
+  "screen.structureatlas.config.done": "Fertig"
 }
