@@ -22,5 +22,16 @@
   "screen.structureatlas.unmark_looted": "Unloot",
   "screen.structureatlas.sync_looted": "Sync",
   "screen.structureatlas.temp_waypoint": "Temp",
-  "screen.structureatlas.recenter": "Centre"
+  "screen.structureatlas.recenter": "Centre",
+  "screen.structureatlas.config.title": "Structure Atlas Config",
+  "screen.structureatlas.config.require_shift": "Require Shift",
+  "screen.structureatlas.config.scan_radius": "Scan Radius",
+  "screen.structureatlas.config.copy_format": "Copy Format",
+  "screen.structureatlas.config.chunk_grid": "Chunk Grid",
+  "screen.structureatlas.config.auto_dark_mode": "Auto Dark Mode",
+  "screen.structureatlas.config.temp_xaero": "Temp Xaero Pins",
+  "screen.structureatlas.config.hide_looted": "Hide Looted",
+  "screen.structureatlas.config.share_looted": "Share Looted",
+  "screen.structureatlas.config.reset": "Reset Defaults",
+  "screen.structureatlas.config.done": "Done"
 }
