@@ -1,17 +1,10 @@
 name: Build & Bundle Release
 
 on:
-  push:
-    branches:
-      - 'fabric-*'
-      - 'neoforge-*'
-    paths-ignore:
-      - 'README.md'
-      - 'LICENSE'
   workflow_dispatch:
     inputs:
       branches:
-        description: 'Branches to build ("all" for every fabric-* branch, or comma-separated list)'
+        description: 'Branches to build ("all" for every fabric-* and neoforge-* branch, or comma-separated list)'
         required: false
         default: 'all'
         type: string
@@ -35,9 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_BRANCHES: ${{ inputs.branches }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            MATRIX=$(jq -nc --arg b "${{ github.ref_name }}" '[$b]')
-          elif [ -z "$INPUT_BRANCHES" ] || [ "$INPUT_BRANCHES" = "all" ]; then
+          if [ -z "$INPUT_BRANCHES" ] || [ "$INPUT_BRANCHES" = "all" ]; then
             MATRIX=$(gh api --paginate "repos/${{ github.repository }}/branches?per_page=100" \
               --jq '[.[].name | select(startswith("fabric-") or startswith("neoforge-"))] | sort')
           else
@@ -52,6 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         branch: ${{ fromJson(needs.discover.outputs.matrix) }}
     steps:
