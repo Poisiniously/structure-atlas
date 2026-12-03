@@ -2,11 +2,14 @@ package com.structureatlas.client;
 
 import com.structureatlas.StructureAtlasMod;
 import com.structureatlas.client.sync.LootSyncManager;
+import com.structureatlas.client.ui.StructureAtlasConfigScreen;
 import com.structureatlas.client.ui.StructureMapScreen;
 import com.structureatlas.client.ui.VanillaUiTheme;
 import com.structureatlas.config.StructureAtlasConfig;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -29,6 +32,8 @@ public final class StructureAtlasClient implements ClientModInitializer {
     private static long suppressXaeroUntilNanos = 0L;
     private static boolean wasOpenKeyDownLastTick = false;
     private static boolean redirectingFromXaero = false;
+    private static boolean pendingOpenConfigScreen = false;
+    private static boolean pendingOpenMapScreen = false;
 
     public static void setActiveMapScreen(StructureMapScreen screen) {
         activeMapScreen = screen;
@@ -40,10 +45,37 @@ public final class StructureAtlasClient implements ClientModInitializer {
         }
     }
 
+    public static void requestOpenConfigScreen() {
+        pendingOpenConfigScreen = true;
+    }
+
+    public static void requestOpenMapScreen() {
+        pendingOpenMapScreen = true;
+    }
+
     @Override
     public void onInitializeClient() {
         StructureAtlasConfig.load();
         LootSyncManager.register();
+
+        // Register /structureatlas client command to open config (or map)
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
+            dispatcher.register(
+                ClientCommands.literal("structureatlas")
+                    .executes(ctx -> {
+                        requestOpenConfigScreen();
+                        return 1;
+                    })
+                    .then(ClientCommands.literal("config").executes(ctx -> {
+                        requestOpenConfigScreen();
+                        return 1;
+                    }))
+                    .then(ClientCommands.literal("map").executes(ctx -> {
+                        requestOpenMapScreen();
+                        return 1;
+                    }))
+            );
+        });
 
         // Register default keybind: Shift + M
         openMapKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
@@ -95,6 +127,18 @@ public final class StructureAtlasClient implements ClientModInitializer {
 
         // Pre-tick suppression: runs BEFORE Xaero's tick keybind handlers
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
+            if (pendingOpenConfigScreen) {
+                pendingOpenConfigScreen = false;
+                client.gui.setScreen(new StructureAtlasConfigScreen(null));
+                return;
+            }
+            if (pendingOpenMapScreen) {
+                pendingOpenMapScreen = false;
+                if (client.player != null) {
+                    openStructureMap(client);
+                }
+                return;
+            }
             if (client.player == null) {
                 wasOpenKeyDownLastTick = false;
                 return;
