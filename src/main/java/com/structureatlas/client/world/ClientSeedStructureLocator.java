@@ -1,6 +1,9 @@
 package com.structureatlas.client.world;
 
+import net.minecraft.data.worldgen.TerrainProvider;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.BoundedFloatFunction;
+import net.minecraft.util.CubicSpline;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.Climate;
@@ -124,19 +127,44 @@ public final class ClientSeedStructureLocator {
             int bx = (cx << 4) + 8;
             int bz = (cz << 4) + 8;
             if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness > 0.03 && c.erosion < -0.375) return;
+            if (climate.sampleBiomeAtY(bx, -30, bz) == Biomes.DEEP_DARK) return;
             putUnique(out, "minecraft:trial_chambers", "Trial Chambers", "dungeon", bx, -18, bz, "TC", 6);
         });
 
-        // 3. Ancient Cities (spacing 24, separation 8, salt 20083232, linear — deep dark under mountain erosion)
+        // 3. Ancient Cities (spacing 24, separation 8, salt 20083232, linear — exact Deep Dark check at Y=-27)
+        Random acSeedRng = new Random(seed);
+        long acMulA = acSeedRng.nextLong();
+        long acMulB = acSeedRng.nextLong();
         scanRandomSpread(seed, 24, 8, 20083232, false, centerChunkX, centerChunkZ, chunkRadius, (cx, cz) -> {
-            int bx = (cx << 4) + 8;
-            int bz = (cz << 4) + 8;
-            if (!withinRadius(bx, bz, centerBlockX, centerBlockZ, maxDistSq)) return;
-            ClimateSample c = climate.sample(bx, bz);
-            if (c.continentalness > 0.03 && c.erosion < -0.375) {
-                putUnique(out, "minecraft:ancient_city", "Ancient City", "dungeon", bx, -51, bz, "AC", 3);
+            int minX = cx << 4;
+            int minZ = cz << 4;
+            // Exact vanilla JigsawPlacement GenerationStub center for city_center_1/2/3
+            // (size 18x31x41, city_anchor at [13, 24, 20], anchor Y = -27)
+            Random rotRng = new Random(((long) cx * acMulA) ^ ((long) cz * acMulB) ^ seed);
+            int rot = rotRng.nextInt(4);
+            int checkX;
+            int checkZ;
+            switch (rot) {
+                case 0 -> { // NONE
+                    checkX = (minX - 13 + minX + 4) / 2;
+                    checkZ = minZ;
+                }
+                case 1 -> { // CLOCKWISE_90
+                    checkX = minX;
+                    checkZ = (minZ - 13 + minZ + 4) / 2;
+                }
+                case 2 -> { // CLOCKWISE_180
+                    checkX = (minX - 4 + minX + 13) / 2;
+                    checkZ = minZ;
+                }
+                default -> { // COUNTERCLOCKWISE_90
+                    checkX = minX;
+                    checkZ = (minZ - 4 + minZ + 13) / 2;
+                }
+            }
+            if (!withinRadius(checkX, checkZ, centerBlockX, centerBlockZ, maxDistSq)) return;
+            if (climate.sampleBiomeAtY(checkX, -27, checkZ) == Biomes.DEEP_DARK) {
+                putUnique(out, "minecraft:ancient_city", "Ancient City", "dungeon", checkX, -51, checkZ, "AC", 3);
             }
         });
 
@@ -534,6 +562,16 @@ public final class ClientSeedStructureLocator {
         private static final Climate.ParameterList<ResourceKey<Biome>> OVERWORLD_BIOMES =
             MultiNoiseBiomeSourceParameterList.knownPresets().get(MultiNoiseBiomeSourceParameterList.Preset.OVERWORLD);
 
+        private static final float OVERWORLD_GLOBAL_OFFSET = -0.50375F;
+
+        private static final CubicSpline<ClimateSample, BoundedFloatFunction<ClimateSample>> OVERWORLD_OFFSET_SPLINE =
+            TerrainProvider.overworldOffset(
+                BoundedFloatFunction.IDENTITY.comap(c -> (float) c.continentalness),
+                BoundedFloatFunction.IDENTITY.comap(c -> (float) c.erosion),
+                BoundedFloatFunction.IDENTITY.comap(c -> peaksAndValleys((float) c.ridge)),
+                false
+            );
+
         private final NormalNoise shift;
         private final NormalNoise temperature;
         private final NormalNoise vegetation;
@@ -565,6 +603,10 @@ public final class ClientSeedStructureLocator {
             );
         }
 
+        private static float peaksAndValleys(float ridge) {
+            return -(Math.abs(Math.abs(ridge) - 0.6666667F) - 0.33333334F) * 3.0F;
+        }
+
         ResourceKey<Biome> sampleBiome(int blockX, int blockZ) {
             ClimateSample c = sample(blockX, blockZ);
             return OVERWORLD_BIOMES.findValue(Climate.target(
@@ -573,6 +615,22 @@ public final class ClientSeedStructureLocator {
                 (float) c.continentalness,
                 (float) c.erosion,
                 0.0f,
+                (float) c.ridge
+            ));
+        }
+
+        ResourceKey<Biome> sampleBiomeAtY(int blockX, int blockY, int blockZ) {
+            ClimateSample c = sample(blockX, blockZ);
+            int quartBlockY = (blockY >> 2) << 2;
+            double t = (quartBlockY + 64.0) / 384.0;
+            float yGrad = (float) (t <= 0.0 ? 1.5 : (t >= 1.0 ? -1.5 : 1.5 - 3.0 * t));
+            float depth = yGrad + OVERWORLD_GLOBAL_OFFSET + OVERWORLD_OFFSET_SPLINE.apply(c);
+            return OVERWORLD_BIOMES.findValue(Climate.target(
+                (float) c.temperature,
+                (float) c.vegetation,
+                (float) c.continentalness,
+                (float) c.erosion,
+                depth,
                 (float) c.ridge
             ));
         }
