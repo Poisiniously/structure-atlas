@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0"
+
+[[mods]]
+modId="structureatlas"
+version="${version}"
+displayName="Structure Atlas"
+authors="Structure Atlas"
+description='''
+100% client-side, vanilla-asset structure map triggered with Shift+M. Enter your world seed to locate structures on any server or singleplayer world, copy coordinates, and add waypoints to Xaero's Minimap.
+'''
+
+[[dependencies.structureatlas]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.0,)"
+ordering="NONE"
+side="CLIENT"
+
+[[dependencies.structureatlas]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="CLIENT"

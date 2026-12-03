@@ -2,9 +2,9 @@ package com.structureatlas.client.compat;
 
 import com.structureatlas.StructureAtlasMod;
 import com.structureatlas.client.world.StructureEntry;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.neoforged.fml.ModList;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -19,8 +19,8 @@ public final class XaeroWaypointBridge {
     private XaeroWaypointBridge() {}
 
     public static boolean isXaeroLoaded() {
-        return FabricLoader.getInstance().isModLoaded("xaerominimap")
-            || FabricLoader.getInstance().isModLoaded("xaerominimapfair");
+        return ModList.get().isLoaded("xaerominimap")
+            || ModList.get().isLoaded("xaerominimapfair");
     }
 
     public static boolean addWaypoint(StructureEntry entry, String dimensionId, boolean temporary) {

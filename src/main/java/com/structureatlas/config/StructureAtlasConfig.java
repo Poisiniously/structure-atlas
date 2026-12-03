@@ -2,7 +2,7 @@ package com.structureatlas.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import net.fabricmc.loader.api.FabricLoader;
+import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,7 +16,7 @@ import java.util.Set;
 public final class StructureAtlasConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH =
-        FabricLoader.getInstance().getConfigDir().resolve("structureatlas.json");
+        FMLPaths.CONFIGDIR.get().resolve("structureatlas.json");
 
     public boolean requireShiftModifier = true;
     public int scanRadiusChunks = 96;
