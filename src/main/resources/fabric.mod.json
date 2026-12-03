@@ -12,6 +12,9 @@
   "entrypoints": {
     "client": [
       "com.structureatlas.client.StructureAtlasClient"
+    ],
+    "modmenu": [
+      "com.structureatlas.client.compat.ModMenuIntegration"
     ]
   },
   "depends": {
