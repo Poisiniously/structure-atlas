@@ -33,5 +33,11 @@
   "screen.structureatlas.config.hide_looted": "Geplünderte ausbl.",
   "screen.structureatlas.config.share_looted": "Geplünderte teilen",
   "screen.structureatlas.config.reset": "Zurücksetzen",
-  "screen.structureatlas.config.done": "Fertig"
+  "screen.structureatlas.config.done": "Fertig",
+  "screen.structureatlas.config.world_type": "Welttyp",
+  "screen.structureatlas.config.world_type.auto": "Auto",
+  "screen.structureatlas.config.world_type.default": "Standard",
+  "screen.structureatlas.config.world_type.large_biomes": "Große Biome",
+  "screen.structureatlas.config.world_type.amplified": "Zerklüftet",
+  "screen.structureatlas.config.world_type.single_biome": "Einzelnes Biom"
 }
