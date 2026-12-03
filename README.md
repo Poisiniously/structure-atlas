@@ -17,3 +17,8 @@ Yes, mostly by Gemini but I gave instructions and changed a few things by hand. 
 #### Can I use code from this project in my own mod? 
 
 Yes, if you release your entire mod under GPL-3.0 too.
+
+### Can I use this mod for my modpack?
+
+Yes, if you link the Github or Modrinth page.
+
