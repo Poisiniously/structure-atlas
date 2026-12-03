@@ -35,6 +35,7 @@ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.WorldDimensions;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
+import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.presets.WorldPreset;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -337,13 +338,14 @@ public final class VanillaStructureEngine {
         NoiseGeneratorSettings noiseSettings = noiseGen.generatorSettings().value();
 
         RandomState randomState = RandomState.create(
-            noiseSettings,
             access.lookupOrThrow(Registries.NOISE),
-            seed
+            seed,
+            noiseSettings
         );
         ChunkGeneratorStructureState structureState = ChunkGeneratorStructureState.createForNormal(
             randomState,
             seed,
+            ChunkPos.ZERO,
             generator.getBiomeSource(),
             access.lookupOrThrow(Registries.STRUCTURE_SET)
         );
@@ -434,7 +436,7 @@ public final class VanillaStructureEngine {
             VanillaPackResources vanillaPack = ServerPacksSource.createVanillaPackSource();
             MultiPackResourceManager resources = new MultiPackResourceManager(
                 PackType.SERVER_DATA,
-                List.of(vanillaPack)
+                List.of(vanillaPack.fullResources())
             );
             RegistryAccess.Frozen access = loadWorldgenRegistries(resources);
             Path tempDir = Files.createTempDirectory("structure-atlas-worldgen-");
@@ -455,12 +457,12 @@ public final class VanillaStructureEngine {
                 staticTags.forEach(Registry.PendingTags::apply);
             }
             List<HolderLookup.RegistryLookup<?>> lookups = TagLoader.buildUpdatedLookups(
-                layers.getAccessForLoading(RegistryLayer.WORLDGEN), staticTags
+                layers.getAccessForLoading(RegistryLayer.WORLD), staticTags
             );
             RegistryAccess.Frozen worldgen = RegistryDataLoader.load(
-                resources, lookups, RegistryDataLoader.WORLDGEN_REGISTRIES, ForkJoinPool.commonPool()
+                resources, lookups, RegistryDataLoader.WORLD_REGISTRIES, ForkJoinPool.commonPool()
             ).join();
-            return layers.replaceFrom(RegistryLayer.WORLDGEN, worldgen).compositeAccess();
+            return layers.replaceFrom(RegistryLayer.WORLD, worldgen).compositeAccess();
         }
 
         private void cleanupQuietly() {
@@ -659,6 +661,7 @@ public final class VanillaStructureEngine {
                 this.access,
                 this.generator,
                 this.biomeSource,
+                this.randomState.createClimateSampler(SamplerContext.EMPTY_UNCACHED),
                 this.randomState,
                 this.resources.templates(),
                 this.seed,
@@ -788,7 +791,7 @@ public final class VanillaStructureEngine {
                     112,
                     preferredBiomes::contains,
                     this.forkedRng,
-                    dim.randomState.sampler()
+                    dim.randomState
                 );
                 ChunkPos finalPos;
                 if (found != null) {
