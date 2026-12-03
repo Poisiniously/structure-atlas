@@ -142,6 +142,10 @@ public final class StructureMapScreen extends Screen {
     private volatile String statusFeedback = "";
 
     public StructureMapScreen(String worldKey, String dimensionId) {
+        this(worldKey, dimensionId, null, "");
+    }
+
+    public StructureMapScreen(String worldKey, String dimensionId, Long autoDetectedSeed, String worldTypeLabel) {
         super(Component.translatable("screen.structureatlas.title"));
         this.worldKey = worldKey;
         this.dimensionId = dimensionId;
@@ -151,6 +155,16 @@ public final class StructureMapScreen extends Screen {
             this.activeSeedText = saved.trim();
             this.activeSeed = ClientSeedStructureLocator.parseSeed(this.activeSeedText);
             this.hasActiveSeed = true;
+            if (worldTypeLabel != null && !worldTypeLabel.isBlank()) {
+                this.statusFeedback = "World type: " + worldTypeLabel;
+            }
+        } else if (autoDetectedSeed != null) {
+            this.activeSeed = autoDetectedSeed;
+            this.activeSeedText = Long.toString(autoDetectedSeed);
+            this.hasActiveSeed = true;
+            this.statusFeedback = (worldTypeLabel != null && !worldTypeLabel.isBlank())
+                ? "Singleplayer detected (" + worldTypeLabel + ")"
+                : "Singleplayer seed auto-detected";
         }
     }
 
