@@ -9,7 +9,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Compact vanilla-styled configuration screen for Structure Atlas.
@@ -173,7 +172,7 @@ public final class StructureAtlasConfigScreen extends Screen {
     private void applyKeybind(int keyCode) {
         KeyMapping mapping = StructureAtlasClient.openMapKey;
         if (mapping != null) {
-            mapping.setKey(InputConstants.Type.KEYSYM.getOrCreate(keyCode));
+            mapping.setKey(InputConstants.Type.KEYBOARD.getOrCreate(keyCode));
             KeyMapping.resetMapping();
             if (this.minecraft != null) {
                 this.minecraft.options.save();
@@ -196,7 +195,7 @@ public final class StructureAtlasConfigScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         if (this.listeningForKey) {
             int keyCode = event.key();
-            if (keyCode != GLFW.GLFW_KEY_ESCAPE) {
+            if (keyCode != InputConstants.KEY_ESCAPE) {
                 applyKeybind(keyCode);
             }
             this.listeningForKey = false;
