@@ -2,6 +2,7 @@ package com.structureatlas.client;
 
 import com.structureatlas.StructureAtlasMod;
 import com.structureatlas.client.sync.LootSyncManager;
+import com.structureatlas.client.ui.StructureAtlasConfigScreen;
 import com.structureatlas.client.ui.StructureMapScreen;
 import com.structureatlas.client.ui.VanillaUiTheme;
 import com.structureatlas.config.StructureAtlasConfig;
@@ -12,11 +13,15 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.commands.Commands;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraftforge.client.ConfigScreenHandler;
+import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.lwjgl.glfw.GLFW;
 
@@ -31,6 +36,8 @@ public final class StructureAtlasClient {
     private static long suppressXaeroUntilNanos = 0L;
     private static boolean wasOpenKeyDownLastTick = false;
     private static boolean redirectingFromXaero = false;
+    private static boolean pendingOpenConfigScreen = false;
+    private static boolean pendingOpenMapScreen = false;
 
     public static void setActiveMapScreen(StructureMapScreen screen) {
         activeMapScreen = screen;
@@ -42,17 +49,49 @@ public final class StructureAtlasClient {
         }
     }
 
+    public static void requestOpenConfigScreen() {
+        pendingOpenConfigScreen = true;
+    }
+
+    public static void requestOpenMapScreen() {
+        pendingOpenMapScreen = true;
+    }
+
     public static void init() {
         StructureAtlasConfig.load();
         LootSyncManager.register();
 
+        ModLoadingContext.get().registerExtensionPoint(
+            ConfigScreenHandler.ConfigScreenFactory.class,
+            () -> new ConfigScreenHandler.ConfigScreenFactory((mc, parent) -> new StructureAtlasConfigScreen(parent))
+        );
+
         FMLJavaModLoadingContext.get().getModEventBus().addListener(StructureAtlasClient::onRegisterKeyMappings);
+        MinecraftForge.EVENT_BUS.addListener(StructureAtlasClient::onRegisterClientCommands);
         MinecraftForge.EVENT_BUS.addListener(StructureAtlasClient::onScreenInitPre);
         MinecraftForge.EVENT_BUS.addListener(StructureAtlasClient::onScreenInitPost);
         MinecraftForge.EVENT_BUS.addListener(StructureAtlasClient::onScreenClosing);
         MinecraftForge.EVENT_BUS.addListener(StructureAtlasClient::onClientTick);
 
         StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 1.20.1 NeoForge)");
+    }
+
+    private static void onRegisterClientCommands(RegisterClientCommandsEvent event) {
+        event.getDispatcher().register(
+            Commands.literal("structureatlas")
+                .executes(ctx -> {
+                    requestOpenConfigScreen();
+                    return 1;
+                })
+                .then(Commands.literal("config").executes(ctx -> {
+                    requestOpenConfigScreen();
+                    return 1;
+                }))
+                .then(Commands.literal("map").executes(ctx -> {
+                    requestOpenMapScreen();
+                    return 1;
+                }))
+        );
     }
 
     private static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
@@ -112,6 +151,18 @@ public final class StructureAtlasClient {
     private static void onClientTick(TickEvent.ClientTickEvent event) {
         Minecraft client = Minecraft.getInstance();
         if (event.phase == TickEvent.Phase.START) {
+            if (pendingOpenConfigScreen) {
+                pendingOpenConfigScreen = false;
+                client.setScreen(new StructureAtlasConfigScreen(null));
+                return;
+            }
+            if (pendingOpenMapScreen) {
+                pendingOpenMapScreen = false;
+                if (client.player != null) {
+                    openStructureMap(client);
+                }
+                return;
+            }
             if (client.player == null) {
                 wasOpenKeyDownLastTick = false;
                 return;
