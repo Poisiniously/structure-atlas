@@ -17,6 +17,7 @@ import net.minecraft.network.chat.Component;
 public final class StructureAtlasConfigScreen extends Screen {
     private static final int[] SCAN_RADIUS_PRESETS = {32, 64, 96, 128, 192, 256, 512};
     private static final String[] COPY_FORMATS = {"xyz", "tp", "xaero"};
+    private static final String[] WORLD_TYPES = {"auto", "default", "large_biomes", "amplified", "single_biome"};
 
     private final Screen parent;
 
@@ -30,6 +31,7 @@ public final class StructureAtlasConfigScreen extends Screen {
     private Button tempXaeroBtn;
     private Button hideLootedBtn;
     private Button shareLootedBtn;
+    private Button worldTypeBtn;
 
     public StructureAtlasConfigScreen(Screen parent) {
         super(Component.translatable("screen.structureatlas.config.title"));
@@ -44,7 +46,7 @@ public final class StructureAtlasConfigScreen extends Screen {
         int gap = 8;
         int leftX = this.width / 2 - colWidth - gap / 2;
         int rightX = this.width / 2 + gap / 2;
-        int startY = Math.max(46, this.height / 2 - 64);
+        int startY = Math.max(38, this.height / 2 - 76);
         int rowStep = 24;
 
         StructureAtlasConfig cfg = StructureAtlasConfig.get();
@@ -127,7 +129,17 @@ public final class StructureAtlasConfigScreen extends Screen {
             }
         ).bounds(rightX, startY + rowStep * 3, colWidth, 20).build());
 
-        int bottomY = startY + rowStep * 4 + 10;
+        this.worldTypeBtn = this.addRenderableWidget(Button.builder(
+            worldTypeLabel(cfg.worldGenMode),
+            btn -> {
+                this.listeningForKey = false;
+                cfg.worldGenMode = nextWorldType(cfg.worldGenMode);
+                StructureAtlasConfig.save();
+                refreshLabels();
+            }
+        ).bounds(leftX, startY + rowStep * 4, colWidth * 2 + gap, 20).build());
+
+        int bottomY = startY + rowStep * 5 + 8;
         this.addRenderableWidget(Button.builder(
             Component.translatable("screen.structureatlas.config.reset"),
             btn -> {
@@ -154,6 +166,7 @@ public final class StructureAtlasConfigScreen extends Screen {
         this.tempXaeroBtn.setMessage(boolLabel("screen.structureatlas.config.temp_xaero", cfg.temporaryXaeroWaypoints));
         this.hideLootedBtn.setMessage(boolLabel("screen.structureatlas.config.hide_looted", cfg.hideLootedStructures));
         this.shareLootedBtn.setMessage(boolLabel("screen.structureatlas.config.share_looted", cfg.shareLootedToServer));
+        this.worldTypeBtn.setMessage(worldTypeLabel(cfg.worldGenMode));
     }
 
     private Component keybindLabel() {
@@ -232,6 +245,28 @@ public final class StructureAtlasConfigScreen extends Screen {
             }
         }
         return SCAN_RADIUS_PRESETS[0];
+    }
+
+    private static Component worldTypeLabel(String mode) {
+        String key = switch (mode == null ? "auto" : mode.toLowerCase()) {
+            case "default" -> "screen.structureatlas.config.world_type.default";
+            case "large_biomes" -> "screen.structureatlas.config.world_type.large_biomes";
+            case "amplified" -> "screen.structureatlas.config.world_type.amplified";
+            case "single_biome" -> "screen.structureatlas.config.world_type.single_biome";
+            default -> "screen.structureatlas.config.world_type.auto";
+        };
+        return Component.translatable("screen.structureatlas.config.world_type")
+            .append(": ")
+            .append(Component.translatable(key));
+    }
+
+    private static String nextWorldType(String current) {
+        for (int i = 0; i < WORLD_TYPES.length; i++) {
+            if (WORLD_TYPES[i].equalsIgnoreCase(current)) {
+                return WORLD_TYPES[(i + 1) % WORLD_TYPES.length];
+            }
+        }
+        return WORLD_TYPES[0];
     }
 
     private static String nextFormat(String current) {
