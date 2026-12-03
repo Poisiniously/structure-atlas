@@ -1,13 +1,6 @@
 name: Build & Bundle Release
 
 on:
-  push:
-    branches:
-      - 'fabric-*'
-      - 'neoforge-*'
-    paths-ignore:
-      - 'README.md'
-      - 'LICENSE'
   workflow_dispatch:
     inputs:
       branches:
@@ -35,9 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_BRANCHES: ${{ inputs.branches }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            MATRIX=$(jq -nc --arg b "${{ github.ref_name }}" '[$b]')
-          elif [ -z "$INPUT_BRANCHES" ] || [ "$INPUT_BRANCHES" = "all" ]; then
+          if [ -z "$INPUT_BRANCHES" ] || [ "$INPUT_BRANCHES" = "all" ]; then
             MATRIX=$(gh api --paginate "repos/${{ github.repository }}/branches?per_page=100" \
               --jq '[.[].name | select(startswith("fabric-") or startswith("neoforge-"))] | sort')
           else
@@ -52,6 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         branch: ${{ fromJson(needs.discover.outputs.matrix) }}
     steps:
@@ -70,7 +62,7 @@ jobs:
           GRADLE_VERSION=$(grep -oE 'gradle-[0-9]+\.[0-9]+(\.[0-9]+)?' gradle/wrapper/gradle-wrapper.properties | sed 's/gradle-//' | head -n 1)
 
           JAVA_VERSION=${JAVA_VERSION:-21}
-          GRADLE_VERSION=${GRADLE_VERSION:-8.12.1}
+          GRADLE_VERSION=${GRADLE_VERSION:-8.8}
 
           echo "mod_version=$MOD_VERSION" >> "$GITHUB_OUTPUT"
           echo "mc_version=$MC_VERSION" >> "$GITHUB_OUTPUT"
