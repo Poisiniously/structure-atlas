@@ -789,6 +789,10 @@ public final class VanillaStructureEngine {
             return null;
         }
 
+        private Holder<Biome> sampleNoiseBiome(int qx, int qy, int qz) {
+            return this.biomeSource.getNoiseBiome(qx, qy, qz, this.climateSampler);
+        }
+
         private boolean passesSurfaceBiomePreCheck(Holder<Structure> structureHolder, ChunkPos pos) {
             if (this.dimKind != DimensionKind.OVERWORLD) {
                 return true;
@@ -801,10 +805,10 @@ public final class VanillaStructureEngine {
             if (SURFACE_CENTER_STRUCTURES.contains(id)) {
                 int qx = QuartPos.fromBlock(pos.getMiddleBlockX());
                 int qz = QuartPos.fromBlock(pos.getMiddleBlockZ());
-                if (structure.biomes().contains(this.biomeSource.getNoiseBiome(qx, 64, qz, this.climateSampler))) {
+                if (structure.biomes().contains(sampleNoiseBiome(qx, 64, qz))) {
                     return true;
                 }
-                return structure.biomes().contains(this.biomeSource.getNoiseBiome(qx, 16, qz, this.climateSampler));
+                return structure.biomes().contains(sampleNoiseBiome(qx, 16, qz));
             }
             if (SURFACE_CHUNK_STRUCTURES.contains(id)) {
                 int minX = pos.getMinBlockX();
@@ -813,14 +817,14 @@ public final class VanillaStructureEngine {
                     int qx = QuartPos.fromBlock(minX + Math.min(ox, 15));
                     for (int oz = 0; oz <= 15; oz += 8) {
                         int qz = QuartPos.fromBlock(minZ + Math.min(oz, 15));
-                        if (structure.biomes().contains(this.biomeSource.getNoiseBiome(qx, 64, qz, this.climateSampler))) {
+                        if (structure.biomes().contains(sampleNoiseBiome(qx, 64, qz))) {
                             return true;
                         }
                     }
                 }
                 int qxEnd = QuartPos.fromBlock(minX + 15);
                 int qzEnd = QuartPos.fromBlock(minZ + 15);
-                return structure.biomes().contains(this.biomeSource.getNoiseBiome(qxEnd, 64, qzEnd, this.climateSampler));
+                return structure.biomes().contains(sampleNoiseBiome(qxEnd, 64, qzEnd));
             }
             return true;
         }
