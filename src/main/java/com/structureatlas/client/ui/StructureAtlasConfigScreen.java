@@ -1,10 +1,15 @@
 package com.structureatlas.client.ui;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import com.structureatlas.client.StructureAtlasClient;
 import com.structureatlas.config.StructureAtlasConfig;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * Compact vanilla-styled configuration screen for Structure Atlas.
@@ -16,11 +21,13 @@ public final class StructureAtlasConfigScreen extends Screen {
 
     private final Screen parent;
 
+    private boolean listeningForKey = false;
+
     private Button requireShiftBtn;
     private Button scanRadiusBtn;
     private Button copyFormatBtn;
     private Button chunkGridBtn;
-    private Button autoDarkModeBtn;
+    private Button keybindBtn;
     private Button tempXaeroBtn;
     private Button hideLootedBtn;
     private Button shareLootedBtn;
@@ -46,6 +53,7 @@ public final class StructureAtlasConfigScreen extends Screen {
         this.requireShiftBtn = this.addRenderableWidget(Button.builder(
             boolLabel("screen.structureatlas.config.require_shift", cfg.requireShiftModifier),
             btn -> {
+                this.listeningForKey = false;
                 cfg.requireShiftModifier = !cfg.requireShiftModifier;
                 StructureAtlasConfig.save();
                 refreshLabels();
@@ -55,6 +63,7 @@ public final class StructureAtlasConfigScreen extends Screen {
         this.scanRadiusBtn = this.addRenderableWidget(Button.builder(
             radiusLabel(cfg.scanRadiusChunks),
             btn -> {
+                this.listeningForKey = false;
                 cfg.scanRadiusChunks = nextRadius(cfg.scanRadiusChunks);
                 StructureAtlasConfig.save();
                 refreshLabels();
@@ -64,6 +73,7 @@ public final class StructureAtlasConfigScreen extends Screen {
         this.copyFormatBtn = this.addRenderableWidget(Button.builder(
             formatLabel(cfg.copyFormat),
             btn -> {
+                this.listeningForKey = false;
                 cfg.copyFormat = nextFormat(cfg.copyFormat);
                 StructureAtlasConfig.save();
                 refreshLabels();
@@ -73,17 +83,17 @@ public final class StructureAtlasConfigScreen extends Screen {
         this.chunkGridBtn = this.addRenderableWidget(Button.builder(
             boolLabel("screen.structureatlas.config.chunk_grid", cfg.showChunkGrid),
             btn -> {
+                this.listeningForKey = false;
                 cfg.showChunkGrid = !cfg.showChunkGrid;
                 StructureAtlasConfig.save();
                 refreshLabels();
             }
         ).bounds(rightX, startY + rowStep, colWidth, 20).build());
 
-        this.autoDarkModeBtn = this.addRenderableWidget(Button.builder(
-            boolLabel("screen.structureatlas.config.auto_dark_mode", cfg.autoDetectDarkModeResourcePack),
+        this.keybindBtn = this.addRenderableWidget(Button.builder(
+            keybindLabel(),
             btn -> {
-                cfg.autoDetectDarkModeResourcePack = !cfg.autoDetectDarkModeResourcePack;
-                StructureAtlasConfig.save();
+                this.listeningForKey = !this.listeningForKey;
                 refreshLabels();
             }
         ).bounds(leftX, startY + rowStep * 2, colWidth, 20).build());
@@ -91,6 +101,7 @@ public final class StructureAtlasConfigScreen extends Screen {
         this.tempXaeroBtn = this.addRenderableWidget(Button.builder(
             boolLabel("screen.structureatlas.config.temp_xaero", cfg.temporaryXaeroWaypoints),
             btn -> {
+                this.listeningForKey = false;
                 cfg.temporaryXaeroWaypoints = !cfg.temporaryXaeroWaypoints;
                 StructureAtlasConfig.save();
                 refreshLabels();
@@ -100,6 +111,7 @@ public final class StructureAtlasConfigScreen extends Screen {
         this.hideLootedBtn = this.addRenderableWidget(Button.builder(
             boolLabel("screen.structureatlas.config.hide_looted", cfg.hideLootedStructures),
             btn -> {
+                this.listeningForKey = false;
                 cfg.hideLootedStructures = !cfg.hideLootedStructures;
                 StructureAtlasConfig.save();
                 refreshLabels();
@@ -109,6 +121,7 @@ public final class StructureAtlasConfigScreen extends Screen {
         this.shareLootedBtn = this.addRenderableWidget(Button.builder(
             boolLabel("screen.structureatlas.config.share_looted", cfg.shareLootedToServer),
             btn -> {
+                this.listeningForKey = false;
                 cfg.shareLootedToServer = !cfg.shareLootedToServer;
                 StructureAtlasConfig.save();
                 refreshLabels();
@@ -119,7 +132,9 @@ public final class StructureAtlasConfigScreen extends Screen {
         this.addRenderableWidget(Button.builder(
             Component.translatable("screen.structureatlas.config.reset"),
             btn -> {
+                this.listeningForKey = false;
                 cfg.resetDefaults();
+                resetKeybindToDefault();
                 refreshLabels();
             }
         ).bounds(leftX, bottomY, colWidth, 20).build());
@@ -136,10 +151,59 @@ public final class StructureAtlasConfigScreen extends Screen {
         this.scanRadiusBtn.setMessage(radiusLabel(cfg.scanRadiusChunks));
         this.copyFormatBtn.setMessage(formatLabel(cfg.copyFormat));
         this.chunkGridBtn.setMessage(boolLabel("screen.structureatlas.config.chunk_grid", cfg.showChunkGrid));
-        this.autoDarkModeBtn.setMessage(boolLabel("screen.structureatlas.config.auto_dark_mode", cfg.autoDetectDarkModeResourcePack));
+        this.keybindBtn.setMessage(keybindLabel());
         this.tempXaeroBtn.setMessage(boolLabel("screen.structureatlas.config.temp_xaero", cfg.temporaryXaeroWaypoints));
         this.hideLootedBtn.setMessage(boolLabel("screen.structureatlas.config.hide_looted", cfg.hideLootedStructures));
         this.shareLootedBtn.setMessage(boolLabel("screen.structureatlas.config.share_looted", cfg.shareLootedToServer));
+    }
+
+    private Component keybindLabel() {
+        KeyMapping mapping = StructureAtlasClient.openMapKey;
+        Component keyName = mapping != null
+            ? mapping.getTranslatedKeyMessage()
+            : Component.literal("M");
+        if (this.listeningForKey) {
+            return Component.literal("> [").append(keyName).append("] <");
+        }
+        return Component.translatable("screen.structureatlas.config.keybind")
+            .append(": ")
+            .append(keyName);
+    }
+
+    private void applyKeybind(int keyCode) {
+        KeyMapping mapping = StructureAtlasClient.openMapKey;
+        if (mapping != null) {
+            mapping.setKey(InputConstants.Type.KEYSYM.getOrCreate(keyCode));
+            KeyMapping.resetMapping();
+            if (this.minecraft != null) {
+                this.minecraft.options.save();
+            }
+        }
+    }
+
+    private void resetKeybindToDefault() {
+        KeyMapping mapping = StructureAtlasClient.openMapKey;
+        if (mapping != null) {
+            mapping.setKey(mapping.getDefaultKey());
+            KeyMapping.resetMapping();
+            if (this.minecraft != null) {
+                this.minecraft.options.save();
+            }
+        }
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (this.listeningForKey) {
+            int keyCode = event.key();
+            if (keyCode != GLFW.GLFW_KEY_ESCAPE) {
+                applyKeybind(keyCode);
+            }
+            this.listeningForKey = false;
+            refreshLabels();
+            return true;
+        }
+        return super.keyPressed(event);
     }
 
     private static Component boolLabel(String key, boolean value) {
@@ -188,6 +252,7 @@ public final class StructureAtlasConfigScreen extends Screen {
 
     @Override
     public void onClose() {
+        this.listeningForKey = false;
         StructureAtlasConfig.save();
         if (this.minecraft != null) {
             this.minecraft.setScreen(this.parent);
