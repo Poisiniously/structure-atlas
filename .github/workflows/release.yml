@@ -141,7 +141,7 @@ jobs:
               gh release create "$TAG" \
                 --repo "${{ github.repository }}" \
                 --title "Structure Atlas ${MOD_VER}" \
-                --notes "Bundled Fabric builds for Structure Atlas ${MOD_VER}." \
+                --notes "Bundled Fabric and NeoForge builds for Structure Atlas ${MOD_VER}." \
                 "$VER_DIR"/*.jar || \
               gh release upload "$TAG" \
                 --repo "${{ github.repository }}" \
