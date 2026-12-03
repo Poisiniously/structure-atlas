@@ -21,6 +21,7 @@ public final class StructureAtlasConfig {
     public boolean requireShiftModifier = true;
     public int scanRadiusChunks = 96;
     public String copyFormat = "xyz"; // "xyz", "tp", or "xaero"
+    public String worldGenMode = "auto"; // "auto", "default", "large_biomes", "amplified", or "single_biome"
     public boolean autoDetectDarkModeResourcePack = true;
     public boolean temporaryXaeroWaypoints = false;
     public boolean showChunkGrid = true;
@@ -156,6 +157,7 @@ public final class StructureAtlasConfig {
         this.requireShiftModifier = true;
         this.scanRadiusChunks = 96;
         this.copyFormat = "xyz";
+        this.worldGenMode = "auto";
         this.autoDetectDarkModeResourcePack = true;
         this.temporaryXaeroWaypoints = false;
         this.showChunkGrid = true;
@@ -187,6 +189,9 @@ public final class StructureAtlasConfig {
         cfg.scanRadiusChunks = Math.clamp(cfg.scanRadiusChunks, 16, 1024);
         if (cfg.copyFormat == null || cfg.copyFormat.isBlank()) {
             cfg.copyFormat = "xyz";
+        }
+        if (cfg.worldGenMode == null || cfg.worldGenMode.isBlank()) {
+            cfg.worldGenMode = "auto";
         }
         if (cfg.worldSeeds == null) {
             cfg.worldSeeds = new LinkedHashMap<>();
