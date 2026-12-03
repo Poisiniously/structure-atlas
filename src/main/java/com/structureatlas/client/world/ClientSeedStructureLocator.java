@@ -23,6 +23,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * 100% client-side seed-based structure locator for Minecraft 26.1.1.
@@ -193,6 +195,18 @@ public final class ClientSeedStructureLocator {
         int centerBlockZ,
         int chunkRadius
     ) {
+        return locateAround(worldSeed, dimensionId, centerBlockX, centerBlockZ, chunkRadius, null, null);
+    }
+
+    public static List<StructureEntry> locateAround(
+        long worldSeed,
+        String dimensionId,
+        int centerBlockX,
+        int centerBlockZ,
+        int chunkRadius,
+        BooleanSupplier cancelled,
+        Consumer<List<StructureEntry>> onProgress
+    ) {
         int clampedRadius = Math.clamp(chunkRadius, 16, 1024);
 
         try {
@@ -203,13 +217,16 @@ public final class ClientSeedStructureLocator {
                 activeSingleBiome,
                 centerBlockX,
                 centerBlockZ,
-                clampedRadius
+                clampedRadius,
+                cancelled,
+                onProgress
             );
             if (vanilla != null) {
                 return vanilla;
             }
-        } catch (Throwable ignored) {
-            // Fall back to lightweight client noise locator below.
+        } catch (Throwable t) {
+            org.slf4j.LoggerFactory.getLogger("StructureAtlas/Locator")
+                .warn("VanillaStructureEngine failed, falling back to fast client locator", t);
         }
 
         int centerChunkX = centerBlockX >> 4;
