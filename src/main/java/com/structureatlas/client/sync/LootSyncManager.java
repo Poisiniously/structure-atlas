@@ -5,9 +5,12 @@ import com.structureatlas.client.StructureAtlasClient;
 import com.structureatlas.client.compat.XaeroWaypointBridge;
 import com.structureatlas.client.world.StructureEntry;
 import com.structureatlas.config.StructureAtlasConfig;
-import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.network.chat.Component;
+import net.minecraftforge.client.event.ClientChatReceivedEvent;
+import net.minecraftforge.common.MinecraftForge;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,7 +20,7 @@ import java.util.regex.Pattern;
 
 /**
  * Client-to-client looted structure synchronization over standard multiplayer chat.
- * Works on ANY server (Vanilla, Paper, Spigot, Fabric, Realms) without requiring
+ * Works on ANY server (Vanilla, Paper, Spigot, Fabric, NeoForge, Realms) without requiring
  * any server-side mod—whenever two or more players have Structure Atlas installed,
  * marking or unmarking a structure as looted automatically updates every teammate's map.
  */
@@ -32,21 +35,29 @@ public final class LootSyncManager {
     private LootSyncManager() {}
 
     public static void register() {
-        // Signed vanilla player chat
-        ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, timestamp) -> {
-            if (message == null) return;
-            String raw = message.getString();
-            String senderName = extractSenderName(sender, raw);
-            handleIncomingChat(raw, senderName);
-        });
+        MinecraftForge.EVENT_BUS.addListener(LootSyncManager::onClientChatReceived);
+    }
 
-        // Paper / Spigot / plugin-reformatted system chat messages
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay || message == null) return;
-            String raw = message.getString();
-            String senderName = extractSenderName(null, raw);
-            handleIncomingChat(raw, senderName);
-        });
+    private static void onClientChatReceived(ClientChatReceivedEvent event) {
+        if (event instanceof ClientChatReceivedEvent.System systemEvent && systemEvent.isOverlay()) {
+            return;
+        }
+        Component message = event.getMessage();
+        if (message == null) return;
+        String raw = message.getString();
+        com.mojang.authlib.GameProfile profile = null;
+        if (event instanceof ClientChatReceivedEvent.Player playerEvent) {
+            Minecraft client = Minecraft.getInstance();
+            ClientPacketListener connection = client.getConnection();
+            if (connection != null && playerEvent.getSender() != null) {
+                PlayerInfo info = connection.getPlayerInfo(playerEvent.getSender());
+                if (info != null) {
+                    profile = info.getProfile();
+                }
+            }
+        }
+        String senderName = extractSenderName(profile, raw);
+        handleIncomingChat(raw, senderName);
     }
 
     public static String lootKey(String dimensionId, StructureEntry entry) {

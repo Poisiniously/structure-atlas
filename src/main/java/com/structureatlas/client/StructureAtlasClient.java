@@ -6,10 +6,6 @@ import com.structureatlas.client.ui.StructureMapScreen;
 import com.structureatlas.client.ui.VanillaUiTheme;
 import com.structureatlas.config.StructureAtlasConfig;
 import com.mojang.blaze3d.platform.InputConstants;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -17,9 +13,14 @@ import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.ScreenEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.lwjgl.glfw.GLFW;
 
-public final class StructureAtlasClient implements ClientModInitializer {
+public final class StructureAtlasClient {
     public static final String KEY_CATEGORY = "key.category.structureatlas.controls";
 
     private static final long XAERO_SUPPRESS_WINDOW_NANOS = 650_000_000L;
@@ -41,61 +42,76 @@ public final class StructureAtlasClient implements ClientModInitializer {
         }
     }
 
-    @Override
-    public void onInitializeClient() {
+    public static void init() {
         StructureAtlasConfig.load();
         LootSyncManager.register();
 
+        FMLJavaModLoadingContext.get().getModEventBus().addListener(StructureAtlasClient::onRegisterKeyMappings);
+        MinecraftForge.EVENT_BUS.addListener(StructureAtlasClient::onScreenInitPre);
+        MinecraftForge.EVENT_BUS.addListener(StructureAtlasClient::onScreenInitPost);
+        MinecraftForge.EVENT_BUS.addListener(StructureAtlasClient::onScreenClosing);
+        MinecraftForge.EVENT_BUS.addListener(StructureAtlasClient::onClientTick);
+
+        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 1.20.1 NeoForge)");
+    }
+
+    private static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {
         // Register default keybind: Shift + M
-        openMapKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        openMapKey = new KeyMapping(
             "key.structureatlas.open_map",
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_M,
             KEY_CATEGORY
-        ));
+        );
+        event.register(openMapKey);
+    }
 
-        // Track open screens so Shift+M in chat/menus never triggers Structure Atlas
-        ScreenEvents.BEFORE_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            if (screen == null) return;
+    private static void onScreenInitPre(ScreenEvent.Init.Pre event) {
+        Screen screen = event.getScreen();
+        if (screen != null) {
             currentOpenScreen = screen;
-            ScreenEvents.remove(screen).register(removed -> {
-                if (currentOpenScreen == removed) {
-                    currentOpenScreen = null;
+        }
+    }
+
+    private static void onScreenClosing(ScreenEvent.Closing event) {
+        if (currentOpenScreen == event.getScreen()) {
+            currentOpenScreen = null;
+        }
+    }
+
+    private static void onScreenInitPost(ScreenEvent.Init.Post event) {
+        Screen screen = event.getScreen();
+        if (screen == null || redirectingFromXaero || !isXaeroScreen(screen)) {
+            return;
+        }
+        Minecraft client = Minecraft.getInstance();
+        long now = System.nanoTime();
+        boolean withinGraceWindow = now < suppressXaeroUntilNanos;
+        boolean shiftComboActive = StructureAtlasConfig.get().requireShiftModifier
+            && Screen.hasShiftDown()
+            && (isOpenKeyHeld(client) || (openMapKey != null && openMapKey.isDown()) || wasOpenKeyDownLastTick);
+
+        if (withinGraceWindow || shiftComboActive) {
+            suppressConflictingKeyMappings(client);
+            suppressXaeroUntilNanos = now + XAERO_SUPPRESS_WINDOW_NANOS;
+            redirectingFromXaero = true;
+            try {
+                if (activeMapScreen != null) {
+                    client.setScreen(activeMapScreen);
+                } else if (client.player != null) {
+                    openStructureMap(client);
+                } else {
+                    client.setScreen(null);
                 }
-            });
-        });
-
-        // Immediately block Xaero's Minimap / World Map screens if triggered by Shift+M
-        ScreenEvents.AFTER_INIT.register((client, screen, scaledWidth, scaledHeight) -> {
-            if (screen == null || redirectingFromXaero || !isXaeroScreen(screen)) {
-                return;
+            } finally {
+                redirectingFromXaero = false;
             }
-            long now = System.nanoTime();
-            boolean withinGraceWindow = now < suppressXaeroUntilNanos;
-            boolean shiftComboActive = StructureAtlasConfig.get().requireShiftModifier
-                && Screen.hasShiftDown()
-                && (isOpenKeyHeld(client) || openMapKey.isDown() || wasOpenKeyDownLastTick);
+        }
+    }
 
-            if (withinGraceWindow || shiftComboActive) {
-                suppressConflictingKeyMappings(client);
-                suppressXaeroUntilNanos = now + XAERO_SUPPRESS_WINDOW_NANOS;
-                redirectingFromXaero = true;
-                try {
-                    if (activeMapScreen != null) {
-                        client.setScreen(activeMapScreen);
-                    } else if (client.player != null) {
-                        openStructureMap(client);
-                    } else {
-                        client.setScreen(null);
-                    }
-                } finally {
-                    redirectingFromXaero = false;
-                }
-            }
-        });
-
-        // Pre-tick suppression: runs BEFORE Xaero's tick keybind handlers
-        ClientTickEvents.START_CLIENT_TICK.register(client -> {
+    private static void onClientTick(TickEvent.ClientTickEvent event) {
+        Minecraft client = Minecraft.getInstance();
+        if (event.phase == TickEvent.Phase.START) {
             if (client.player == null) {
                 wasOpenKeyDownLastTick = false;
                 return;
@@ -128,18 +144,13 @@ public final class StructureAtlasClient implements ClientModInitializer {
                     openStructureMap(client);
                 }
             }
-        });
-
-        // Post-tick cleanup to ensure no delayed Xaero keybind fires after Shift+M
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+        } else if (event.phase == TickEvent.Phase.END) {
             if (client.player == null) return;
             boolean requireShift = StructureAtlasConfig.get().requireShiftModifier;
             if (System.nanoTime() < suppressXaeroUntilNanos || (requireShift && Screen.hasShiftDown())) {
                 suppressConflictingKeyMappings(client);
             }
-        });
-
-        StructureAtlasMod.LOGGER.info("Structure Atlas initialized (100% client-side seed mode for Minecraft 1.20.1)");
+        }
     }
 
     private static void openStructureMap(Minecraft client) {

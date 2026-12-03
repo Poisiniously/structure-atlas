@@ -4,13 +4,14 @@ on:
   push:
     branches:
       - 'fabric-*'
+      - 'neoforge-*'
     paths-ignore:
       - 'README.md'
       - 'LICENSE'
   workflow_dispatch:
     inputs:
       branches:
-        description: 'Branches to build ("all" for every fabric-* branch, or comma-separated list)'
+        description: 'Branches to build ("all" for every fabric-* and neoforge-* branch, or comma-separated list)'
         required: false
         default: 'all'
         type: string
@@ -38,7 +39,7 @@ jobs:
             MATRIX=$(jq -nc --arg b "${{ github.ref_name }}" '[$b]')
           elif [ -z "$INPUT_BRANCHES" ] || [ "$INPUT_BRANCHES" = "all" ]; then
             MATRIX=$(gh api --paginate "repos/${{ github.repository }}/branches?per_page=100" \
-              --jq '[.[].name | select(startswith("fabric-"))] | sort')
+              --jq '[.[].name | select(startswith("fabric-") or startswith("neoforge-"))] | sort')
           else
             MATRIX=$(jq -nc --arg raw "$INPUT_BRANCHES" \
               '$raw | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))')
@@ -69,7 +70,7 @@ jobs:
           GRADLE_VERSION=$(grep -oE 'gradle-[0-9]+\.[0-9]+(\.[0-9]+)?' gradle/wrapper/gradle-wrapper.properties | sed 's/gradle-//' | head -n 1)
 
           JAVA_VERSION=${JAVA_VERSION:-21}
-          GRADLE_VERSION=${GRADLE_VERSION:-8.8}
+          GRADLE_VERSION=${GRADLE_VERSION:-8.12.1}
 
           echo "mod_version=$MOD_VERSION" >> "$GITHUB_OUTPUT"
           echo "mc_version=$MC_VERSION" >> "$GITHUB_OUTPUT"
@@ -100,7 +101,11 @@ jobs:
           NAME="${{ steps.meta.outputs.archives_name }}"
           SRC_JAR="build/libs/${NAME}-${MOD_VER}.jar"
           OUT_DIR="dist/${MOD_VER}"
-          OUT_JAR="${OUT_DIR}/${NAME}-${MOD_VER}+mc${MC_VER}.jar"
+          if [[ "${{ matrix.branch }}" == neoforge-* ]]; then
+            OUT_JAR="${OUT_DIR}/${NAME}-${MOD_VER}-neoforge+mc${MC_VER}.jar"
+          else
+            OUT_JAR="${OUT_DIR}/${NAME}-${MOD_VER}+mc${MC_VER}.jar"
+          fi
 
           mkdir -p "$OUT_DIR"
           cp "$SRC_JAR" "$OUT_JAR"
