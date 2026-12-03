@@ -847,7 +847,7 @@ public final class StructureMapScreen extends Screen {
             graphics.fill(iconX, iconY + 13, iconX + 14, iconY + 14, enabled ? 0xFF475569 : 0xFF2B313C);
             graphics.fill(iconX, iconY, iconX + 1, iconY + 14, enabled ? 0xFF475569 : 0xFF2B313C);
             graphics.fill(iconX + 13, iconY, iconX + 14, iconY + 14, enabled ? 0xFF475569 : 0xFF2B313C);
-            drawScaledItem(graphics, VanillaStructureIcons.resolveItem(opt.iconRegistryId()), iconX + 7, iconY + 7, 0.75f);
+            drawStructureIcon(graphics, opt.iconRegistryId(), iconX + 7, iconY + 7, 0.75f);
 
             int labelColor = enabled ? VanillaUiTheme.titleTextColor() : VanillaUiTheme.mutedTextColor();
             graphics.drawString(this.font, opt.label(), iconX + 18, rowY + 5, labelColor, false);
@@ -874,6 +874,32 @@ public final class StructureMapScreen extends Screen {
             int thumbY = listTop + (int) ((double) this.filterScrollOffset / maxScroll * (listH - thumbH));
             graphics.blitSprite(VanillaUiTheme.SCROLLER_SPRITE, barX, thumbY, 6, thumbH);
         }
+    }
+
+    private void drawStructureIcon(GuiGraphics graphics, String structureRegistryId, int centerX, int centerY, float scale) {
+        VanillaStructureIcons.MapIconSprite sprite = VanillaStructureIcons.resolveMapIcon(structureRegistryId);
+        if (sprite != null) {
+            int size = Math.max(8, Math.round(16.0f * scale));
+            int drawX = centerX - size / 2;
+            int drawY = centerY - size / 2;
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+            graphics.blit(
+                sprite.texture(),
+                drawX,
+                drawY,
+                size,
+                size,
+                sprite.u(),
+                sprite.v(),
+                sprite.regionWidth(),
+                sprite.regionHeight(),
+                sprite.textureWidth(),
+                sprite.textureHeight()
+            );
+            com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+            return;
+        }
+        drawScaledItem(graphics, VanillaStructureIcons.resolveItem(structureRegistryId), centerX, centerY, scale);
     }
 
     private void drawScaledItem(GuiGraphics graphics, net.minecraft.world.item.ItemStack stack, int centerX, int centerY, float scale) {
@@ -1417,7 +1443,7 @@ public final class StructureMapScreen extends Screen {
         int fillColor = isSelected ? 0xEE1E2633 : (isLooted ? 0xCC0D1812 : 0xCC11161D);
 
         drawPinFrame(graphics, slotX, slotY, badgeSize, borderColor, fillColor);
-        drawScaledItem(graphics, VanillaStructureIcons.resolveItem(entry.registryId()), sx, sy, itemScale);
+        drawStructureIcon(graphics, entry.registryId(), sx, sy, itemScale);
 
         if (isLooted) {
             graphics.fill(slotX + 1, slotY + 1, slotX + badgeSize - 1, slotY + badgeSize - 1, 0x55000000);
