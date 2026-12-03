@@ -6,6 +6,17 @@ import com.structureatlas.client.ui.StructureAtlasConfigScreen;
 import com.structureatlas.client.ui.StructureMapScreen;
 import com.structureatlas.client.ui.VanillaUiTheme;
 import com.structureatlas.config.StructureAtlasConfig;
+import com.structureatlas.client.world.ClientSeedStructureLocator;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeSource;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.biome.FixedBiomeSource;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -211,11 +222,92 @@ public final class StructureAtlasClient {
             ? client.level.dimension().location().toString()
             : "minecraft:overworld";
 
+        Long autoSeed = null;
+        ClientSeedStructureLocator.WorldGenMode detectedMode = ClientSeedStructureLocator.WorldGenMode.DEFAULT;
+        ResourceKey<Biome> detectedSingleBiome = null;
+
+        try {
+            IntegratedServer integratedServer = client.getSingleplayerServer();
+            if (integratedServer != null) {
+                ServerLevel overworld = integratedServer.overworld();
+                if (overworld != null) {
+                    autoSeed = overworld.getSeed();
+                    ChunkGenerator generator = overworld.getChunkSource().getGenerator();
+                    BiomeSource biomeSource = generator.getBiomeSource();
+                    if (biomeSource instanceof FixedBiomeSource) {
+                        detectedMode = ClientSeedStructureLocator.WorldGenMode.SINGLE_BIOME;
+                        detectedSingleBiome = biomeSource.possibleBiomes().stream()
+                            .findFirst()
+                            .flatMap(Holder::unwrapKey)
+                            .orElse(Biomes.PLAINS);
+                    } else if (generator instanceof NoiseBasedChunkGenerator noiseGen) {
+                        if (noiseGen.generatorSettings().is(NoiseGeneratorSettings.LARGE_BIOMES)) {
+                            detectedMode = ClientSeedStructureLocator.WorldGenMode.LARGE_BIOMES;
+                        } else if (noiseGen.generatorSettings().is(NoiseGeneratorSettings.AMPLIFIED)) {
+                            detectedMode = ClientSeedStructureLocator.WorldGenMode.AMPLIFIED;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            StructureAtlasMod.LOGGER.warn("Singleplayer auto-detection fallback: {}", t.getMessage());
+        }
+
+        String configMode = StructureAtlasConfig.get().worldGenMode;
+        ClientSeedStructureLocator.WorldGenMode resolvedMode = detectWorldGenMode(configMode, detectedMode);
+        ResourceKey<Biome> resolvedSingleBiome = null;
+        if (resolvedMode == ClientSeedStructureLocator.WorldGenMode.SINGLE_BIOME) {
+            if (detectedSingleBiome != null) {
+                resolvedSingleBiome = detectedSingleBiome;
+            } else if (client.level != null && client.player != null) {
+                resolvedSingleBiome = client.level.getBiome(client.player.blockPosition())
+                    .unwrapKey()
+                    .orElse(Biomes.PLAINS);
+            } else {
+                resolvedSingleBiome = Biomes.PLAINS;
+            }
+        }
+        ClientSeedStructureLocator.setActiveWorldGen(resolvedMode, resolvedSingleBiome);
+
+        String worldTypeLabel = formatWorldTypeLabel(resolvedMode, resolvedSingleBiome);
+
         // Play vanilla cartography sound on open
         client.getSoundManager().play(
             SimpleSoundInstance.forUI(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.0f)
         );
-        client.setScreen(new StructureMapScreen(worldKey, dimensionId));
+        client.setScreen(new StructureMapScreen(worldKey, dimensionId, autoSeed, worldTypeLabel));
+    }
+
+    private static ClientSeedStructureLocator.WorldGenMode detectWorldGenMode(
+        String configMode,
+        ClientSeedStructureLocator.WorldGenMode detectedMode
+    ) {
+        if (configMode == null || configMode.isBlank() || "auto".equalsIgnoreCase(configMode)) {
+            return detectedMode;
+        }
+        return switch (configMode.toLowerCase()) {
+            case "large_biomes" -> ClientSeedStructureLocator.WorldGenMode.LARGE_BIOMES;
+            case "amplified" -> ClientSeedStructureLocator.WorldGenMode.AMPLIFIED;
+            case "single_biome" -> ClientSeedStructureLocator.WorldGenMode.SINGLE_BIOME;
+            default -> ClientSeedStructureLocator.WorldGenMode.DEFAULT;
+        };
+    }
+
+    private static String formatWorldTypeLabel(
+        ClientSeedStructureLocator.WorldGenMode mode,
+        ResourceKey<Biome> singleBiome
+    ) {
+        return switch (mode) {
+            case LARGE_BIOMES -> "Large Biomes";
+            case AMPLIFIED -> "Amplified";
+            case SINGLE_BIOME -> {
+                String name = singleBiome != null
+                    ? singleBiome.location().getPath().replace('_', ' ')
+                    : "plains";
+                yield "Single Biome: " + name;
+            }
+            default -> "";
+        };
     }
 
     public static String resolveWorldKey(Minecraft client) {
