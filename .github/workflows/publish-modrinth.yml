@@ -1,0 +1,182 @@
+name: Publish to Modrinth
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub Release tag to publish (e.g. v1.1.1)'
+        required: true
+        default: 'v1.1.1'
+        type: string
+      project_id:
+        description: 'Modrinth project ID or slug'
+        required: true
+        default: 'oHh0jURY'
+        type: string
+      version_type:
+        description: 'Modrinth release channel'
+        required: true
+        default: 'release'
+        type: choice
+        options:
+          - release
+          - beta
+          - alpha
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release assets and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          mkdir -p release-jars
+          gh release download "$TAG" \
+            --repo "${{ github.repository }}" \
+            --pattern '*.jar' \
+            --dir release-jars
+          gh release view "$TAG" \
+            --repo "${{ github.repository }}" \
+            --json body --jq '.body' > changelog.md
+          ls -lh release-jars/
+
+      - name: Upload all JARs to Modrinth
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          PROJECT_ID: ${{ inputs.project_id }}
+          VERSION_TYPE: ${{ inputs.version_type }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          import time
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+          import subprocess
+
+          token = os.environ.get("MODRINTH_TOKEN", "").strip()
+          if not token:
+              print("::error::MODRINTH_TOKEN secret is not set!")
+              sys.exit(1)
+
+          project_id = os.environ["PROJECT_ID"].strip()
+          version_type = os.environ["VERSION_TYPE"].strip()
+          changelog = Path("changelog.md").read_text(encoding="utf-8").strip()
+          if not changelog:
+              changelog = "Release published from GitHub."
+
+          headers = {
+              "Authorization": token,
+              "User-Agent": "Poisiniously/structure-atlas (github-actions)",
+          }
+
+          # Fetch existing versions so re-runs skip already uploaded files cleanly
+          existing_versions = set()
+          req = urllib.request.Request(
+              f"https://api.modrinth.com/v2/project/{project_id}/version",
+              headers=headers,
+          )
+          try:
+              with urllib.request.urlopen(req) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+                  for v in data:
+                      existing_versions.add(v.get("version_number", ""))
+          except urllib.error.HTTPError as e:
+              body = e.read().decode("utf-8", errors="replace")
+              print(f"::error::Failed to query Modrinth project {project_id}: HTTP {e.code} {body}")
+              sys.exit(1)
+
+          print(f"Found {len(existing_versions)} existing Modrinth version(s).")
+
+          jar_pattern = re.compile(
+              r"^structureatlas-(?P<modver>[^+-]+)(?:-(?P<loader>neoforge|fabric))?\+mc(?P<mcver>.+)\.jar$"
+          )
+
+          jars = sorted(Path("release-jars").glob("*.jar"))
+          if not jars:
+              print("::error::No JAR files found in release-jars/")
+              sys.exit(1)
+
+          uploaded = 0
+          skipped = 0
+          failed = []
+
+          for jar_path in jars:
+              m = jar_pattern.match(jar_path.name)
+              if not m:
+                  print(f"Skipping unrecognized filename: {jar_path.name}")
+                  continue
+
+              mod_ver = m.group("modver")
+              loader = m.group("loader") or "fabric"
+              mc_ver = m.group("mcver")
+              loader_display = "NeoForge" if loader == "neoforge" else "Fabric"
+
+              version_number = f"{mod_ver}+mc{mc_ver}-{loader}"
+              if version_number in existing_versions:
+                  print(f"SKIP (already exists): {version_number} ({jar_path.name})")
+                  skipped += 1
+                  continue
+
+              if loader == "fabric":
+                  dependencies = [
+                      {"project_id": "P7dR8mSH", "dependency_type": "required"},   # Fabric API
+                      {"project_id": "mOgUt4GM", "dependency_type": "optional"},   # Mod Menu
+                      {"project_id": "1bokaNcj", "dependency_type": "optional"},   # Xaero's Minimap
+                  ]
+              else:
+                  dependencies = [
+                      {"project_id": "1bokaNcj", "dependency_type": "optional"},   # Xaero's Minimap
+                  ]
+
+              payload = {
+                  "name": f"Structure Atlas {mod_ver} ({loader_display} {mc_ver})",
+                  "version_number": version_number,
+                  "changelog": changelog,
+                  "dependencies": dependencies,
+                  "game_versions": [mc_ver],
+                  "version_type": version_type,
+                  "loaders": [loader],
+                  "featured": mc_ver in ("1.21.1", "1.21.11", "26.2", "26.3"),
+                  "project_id": project_id,
+                  "file_parts": ["file"],
+                  "primary_file": "file",
+              }
+
+              proc = subprocess.run(
+                  [
+                      "curl", "-sS", "-w", "\n%{http_code}",
+                      "-X", "POST", "https://api.modrinth.com/v2/version",
+                      "-H", f"Authorization: {token}",
+                      "-H", "User-Agent: Poisiniously/structure-atlas (github-actions)",
+                      "-F", f"data={json.dumps(payload)};type=application/json",
+                      "-F", f"file=@{jar_path};type=application/java-archive",
+                  ],
+                  capture_output=True,
+                  text=True,
+              )
+              lines = proc.stdout.rsplit("\n", 1)
+              resp_body = lines[0] if len(lines) > 1 else proc.stdout
+              http_code = lines[-1].strip() if lines else "000"
+
+              if http_code in ("200", "201"):
+                  print(f"OK   ({http_code}): {version_number} <- {jar_path.name}")
+                  uploaded += 1
+              else:
+                  print(f"::error::FAIL ({http_code}) for {jar_path.name}: {resp_body}")
+                  failed.append((jar_path.name, http_code, resp_body))
+
+              time.sleep(0.4)
+
+          print(f"\nSummary: {uploaded} uploaded, {skipped} skipped, {len(failed)} failed.")
+          if failed:
+              sys.exit(1)
+          PY
