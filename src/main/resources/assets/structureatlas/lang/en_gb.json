@@ -28,7 +28,7 @@
   "screen.structureatlas.config.scan_radius": "Scan Radius",
   "screen.structureatlas.config.copy_format": "Copy Format",
   "screen.structureatlas.config.chunk_grid": "Chunk Grid",
-  "screen.structureatlas.config.auto_dark_mode": "Auto Dark Mode",
+  "screen.structureatlas.config.keybind": "Open Map Key",
   "screen.structureatlas.config.temp_xaero": "Temp Xaero Pins",
   "screen.structureatlas.config.hide_looted": "Hide Looted",
   "screen.structureatlas.config.share_looted": "Share Looted",
