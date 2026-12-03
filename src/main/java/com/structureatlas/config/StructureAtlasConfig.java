@@ -152,6 +152,18 @@ public final class StructureAtlasConfig {
         save();
     }
 
+    public void resetDefaults() {
+        this.requireShiftModifier = true;
+        this.scanRadiusChunks = 96;
+        this.copyFormat = "xyz";
+        this.autoDetectDarkModeResourcePack = true;
+        this.temporaryXaeroWaypoints = false;
+        this.showChunkGrid = true;
+        this.shareLootedToServer = false;
+        this.hideLootedStructures = false;
+        save();
+    }
+
     public static void load() {
         if (Files.exists(CONFIG_PATH)) {
             try {
