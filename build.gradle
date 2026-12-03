@@ -28,6 +28,15 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 }
 
+sourceSets {
+    modmenuStub {
+        compileClasspath += sourceSets.main.compileClasspath
+    }
+    main {
+        compileClasspath += modmenuStub.output
+    }
+}
+
 processResources {
     inputs.property "version", project.version
     inputs.property "minecraft_version", project.minecraft_version
