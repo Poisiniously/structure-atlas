@@ -194,6 +194,24 @@ public final class ClientSeedStructureLocator {
         int chunkRadius
     ) {
         int clampedRadius = Math.clamp(chunkRadius, 16, 1024);
+
+        try {
+            List<StructureEntry> vanilla = VanillaStructureEngine.locateAround(
+                worldSeed,
+                dimensionId,
+                activeWorldGenMode,
+                activeSingleBiome,
+                centerBlockX,
+                centerBlockZ,
+                clampedRadius
+            );
+            if (vanilla != null) {
+                return vanilla;
+            }
+        } catch (Throwable ignored) {
+            // Fall back to lightweight client noise locator below.
+        }
+
         int centerChunkX = centerBlockX >> 4;
         int centerChunkZ = centerBlockZ >> 4;
         long maxDistSq = (long) (clampedRadius * 16) * (long) (clampedRadius * 16);
